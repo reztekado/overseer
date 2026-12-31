@@ -1,4 +1,4 @@
-<!-- en: 730138fda1d53507 -->
+<!-- en: 0fa37f33206baa89 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -45,6 +45,7 @@ Você também pode fazer uma verificação de cada vez:
 | `cargo xtask test-pipewire` | Testa a conexão com o PipeWire no Linux. Consulte [Placas de som](sound-cards.md). Não faz parte do `cargo xtask check` |
 | `cargo xtask test-jack` | Testa a conexão com o JACK da mesma maneira |
 | `cargo xtask test-alsa` | Testa a conexão com o ALSA da mesma maneira |
+| `cargo xtask test-aac` | Compila e testa a biblioteca AAC separada. Consulte [Biblioteca AAC](aac.md). Não faz parte do `cargo xtask check` |
 | `cargo xtask docs` | Compara os documentos em inglês e em português |
 | `cargo xtask crates` | Verifica os crates, as licenças deles e os problemas de segurança conhecidos |
 
@@ -66,6 +67,7 @@ Você também pode fazer uma verificação de cada vez:
 | `crates/*-sys` | Um crate para cada biblioteca C |
 | `rules` | Os limites, um arquivo para cada norma e edição |
 | `native` | Versão, soma de verificação e opções de cada biblioteca C |
+| `aac` | O código-fonte da biblioteca AAC separada, com a sua própria licença. Consulte [Biblioteca AAC](aac.md) |
 | `web` | Arquivos da página web |
 | `doc/en`, `doc/pt` | Os documentos em inglês e em português |
 | `xtask` | A ferramenta de compilação |

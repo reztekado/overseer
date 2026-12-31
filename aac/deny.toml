@@ -1,0 +1,42 @@
+# The rules of cargo-deny for the separate AAC library.
+# The command "cargo xtask crates" applies them.
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = ["MIT"]
+
+# The decoder has a license without an SPDX name. Its text is in NOTICE.
+[[licenses.clarify]]
+crate = "aac"
+expression = "LicenseRef-FDK-AAC"
+license-files = []
+
+[[licenses.exceptions]]
+crate = "aac"
+allow = ["LicenseRef-FDK-AAC"]
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+# The project owner must approve each crate from other persons first.
+allow = [
+    "aac",
+    "arrayvec",
+    "autocfg",
+    "bitflags",
+    "either",
+    "itertools",
+    "num-complex",
+    "num-traits",
+    "overseer-aac",
+    "paste",
+    "rustversion",
+    "zerocopy",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/mstorsjo/fdk-aac"]

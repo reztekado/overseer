@@ -4,3 +4,7 @@
 
 # The source code of other persons stays exactly as they published it.
 crates/*/vendor/** -text linguist-vendored
+
+# The Windows command line needs its own line ends.
+*.cmd text eol=crlf
+*.aac binary
