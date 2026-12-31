@@ -1,12 +1,15 @@
 [package]
-name = "fdkaac-sys"
-description = "Interface that opens the optional fdk-aac library, if the user installed it"
+name = "overseer-aac-sys"
+description = "Opens the separate AAC library, if the user compiled it"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+
+[dependencies]
+libloading.workspace = true
 
 # This crate can contain unsafe code, because it calls a C library.
 # Thus it does not use the lints of the workspace, which refuse unsafe code.

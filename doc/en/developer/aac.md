@@ -1,0 +1,52 @@
+# AAC library
+
+overseer does not contain an AAC decoder. The license of the decoder does not agree with the GPL license of the RTL-SDR driver, and AAC can need a patent license. Thus the decoder is a separate library. We publish only its source, and each user compiles it. The user instructions are in [aac/README.md](../../../aac/README.md).
+
+**Never publish a compiled AAC library.** Do not put it in the repository, a release, a stored build file or a cache on GitHub. Git ignores the file names of the library.
+
+## Parts
+
+| Part | Contents |
+|---|---|
+| `aac` | The source of the library, with the MIT license. It has its own workspace, so the overseer program never contains the decoder |
+| `crates/overseer-aac-sys` | Opens the library file and calls it. It is a part of overseer |
+
+The decoder is the Rust decoder of Android. Cargo downloads it from one exact commit of the `fdk-aac` repository on GitHub. Our repository has no copy of it.
+
+The decoder calculates with 32-bit floating point numbers. The library switches off the loudness normalization, the dynamic range control and the limiter, because they change the level. Thus a sample can be above full scale. The loudness that the stream declares is available as a separate value.
+
+## Use in the code
+
+1. Make the path from the folder of the program and `FILE_NAME`. Open the library with `Library::open`. `OpenError::Missing` is a usual condition.
+2. Call `Library::self_test` one time for each new file. It decodes a tone and compares the level, the frequency and the noise.
+3. Open one `Decoder` for each stream. Give the data to `decode` until the result is `NeedData`.
+4. Do not measure a frame with `replaced`. Its data was damaged, and the decoder calculated a replacement.
+
+A damaged library file can stop the full process. Do steps 1 and 2 for a new file in a separate process.
+
+In HE-AAC v2, the first frame can have the name HE-AAC, because the decoder finds the stereo data later.
+
+## Tests
+
+`cargo xtask test` uses a simulated library without AAC, so that the checks on GitHub do not need the decoder. It tests a correct library, a missing file, a damaged file, an incorrect version and incorrect audio.
+
+This command compiles the real library in the folder `target`, and tests it on your computer. Read [aac/README.md](../../../aac/README.md) first:
+
+```
+cargo xtask test-aac
+```
+
+Do it after each change in `aac`, because GitHub does not compile that folder. To decode a file with ADTS or LOAS headers, and to see its data and levels, use the test program:
+
+```
+cargo run --release -p overseer-aac-sys --example aac-test -- <library> <file>
+```
+
+## Change the version of the decoder
+
+1. Change the commit in `aac/Cargo.toml` and in `DESCRIPTION` in `aac/src/lib.rs`.
+2. Compare the file `NOTICE` with the one in the folder `rust` of the new commit.
+3. Start `cargo update` in the folder `aac`. The project owner must approve each new crate. The list is in `aac/deny.toml`.
+4. Do `cargo xtask test-aac`.
+
+If you change a C function or the structure `Frame`, increase `INTERFACE_VERSION` in `aac/src/lib.rs` and in `crates/overseer-aac-sys/src/lib.rs`. overseer then refuses an old library with a clear message.

@@ -1,1 +1,6 @@
 /target/
+/aac/target/
+
+# A compiled AAC library must never be in the repository. Refer to aac/README.md.
+overseer-aac-*.dll
+liboverseer-aac-*.so

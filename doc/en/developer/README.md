@@ -44,6 +44,7 @@ You can also do one check at a time:
 | `cargo xtask test-pipewire` | Tests the PipeWire connection on Linux. Refer to [Sound cards](sound-cards.md). It is not a part of `cargo xtask check` |
 | `cargo xtask test-jack` | Tests the JACK connection in the same way |
 | `cargo xtask test-alsa` | Tests the ALSA connection in the same way |
+| `cargo xtask test-aac` | Compiles and tests the separate AAC library. Refer to [AAC library](aac.md). It is not a part of `cargo xtask check` |
 | `cargo xtask docs` | Compares the English and the Portuguese documents |
 | `cargo xtask crates` | Checks the crates, their licences and known security problems |
 
@@ -65,6 +66,7 @@ You can also do one check at a time:
 | `crates/*-sys` | One crate for each C library |
 | `rules` | The limits, one file for each standard and edition |
 | `native` | Version, checksum and options of each C library |
+| `aac` | The source of the separate AAC library, with its own license. Refer to [AAC library](aac.md) |
 | `web` | Files of the web page |
 | `doc/en`, `doc/pt` | The documents in English and in Portuguese |
 | `xtask` | The build tool |

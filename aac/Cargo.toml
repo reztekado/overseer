@@ -1,0 +1,36 @@
+[package]
+name = "overseer-aac"
+description = "The separate AAC library for overseer: a small C interface to the AAC decoder of Android"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+# Only for the files in this folder. The decoder has the licence in the file NOTICE.
+license = "MIT"
+repository = "https://github.com/reztekado/overseer"
+publish = false
+
+# This folder is not a part of the workspace of overseer. The program thus never
+# contains the decoder.
+[workspace]
+
+[lib]
+name = "overseer_aac"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The decoder of Fraunhofer from Android. This is a link to one exact commit.
+# Cargo downloads it, and this repository has no copy. If you change the commit,
+# change it in src/lib.rs too.
+aac = { version = "=0.1.0", git = "https://github.com/mstorsjo/fdk-aac", rev = "ec82feb39662ac77e24ee9b324d5962e91bc79c5" }
+
+[lints.rust]
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+# An error in the decoder must not stop overseer, so unwinding must stay on.
+[profile.release]
+codegen-units = 1
+lto = "fat"
+panic = "unwind"

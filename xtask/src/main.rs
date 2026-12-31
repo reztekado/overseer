@@ -5,6 +5,7 @@
 //! It uses only the standard library, so that it compiles quickly.
 //! Start it with `cargo xtask <command>`.
 
+mod aac;
 mod alsa;
 mod crates;
 mod docs;
@@ -26,6 +27,8 @@ Commands:
                   This is not a part of check
   test-jack       Test the JACK connection in the same way (Linux)
   test-alsa       Test the ALSA connection with a virtual device (Linux)
+  test-aac        Compile the separate AAC library, and test it. This downloads
+                  its source code. Read aac/README.md first
   docs            Compare the English and the Portuguese documents
   docs --strict   As docs, but a page that is not current is an error
   docs --accept   Record that all the Portuguese pages are current
@@ -61,6 +64,7 @@ fn run(args: &[&str]) -> Result {
         ["test-pipewire"] => pipewire::test(&root),
         ["test-jack"] => jack::test(&root),
         ["test-alsa"] => alsa::test(&root),
+        ["test-aac"] => aac::test(&root),
         ["docs"] => docs::check(&root, false),
         ["docs", "--strict"] => docs::check(&root, true),
         ["docs", "--accept"] => docs::accept(&root),
@@ -78,7 +82,9 @@ fn root() -> PathBuf {
 }
 
 fn format(root: &Path) -> Result {
-    cargo(root, &["fmt", "--all", "--check"])
+    cargo(root, &["fmt", "--all", "--check"])?;
+    // The AAC library is not a part of the workspace.
+    cargo(&root.join("aac"), &["fmt", "--check"])
 }
 
 fn lint(root: &Path) -> Result {

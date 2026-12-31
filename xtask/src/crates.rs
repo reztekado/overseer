@@ -7,7 +7,8 @@ use std::path::Path;
 use crate::{Result, cargo, list, read};
 
 /// Makes sure that only the permitted crates can contain unsafe code, then uses
-/// cargo-deny to compare the crates with the rules in `deny.toml`.
+/// cargo-deny to compare the crates with the rules in `deny.toml`. The separate
+/// AAC library has its own rules in `aac/deny.toml`.
 pub fn check(root: &Path) -> Result {
     let mut problems = Vec::new();
     for folder in list(&root.join("crates"))? {
@@ -21,9 +22,12 @@ pub fn check(root: &Path) -> Result {
     if !problems.is_empty() {
         return Err(problems.join("\n"));
     }
-    cargo(root, &["deny", "--all-features", "--locked", "check"]).map_err(|error| {
-        format!("{error}\nIf cargo-deny is not installed, refer to doc/en/developer/README.md")
-    })
+    for folder in [root, &root.join("aac")] {
+        cargo(folder, &["deny", "--all-features", "--locked", "check"]).map_err(|error| {
+            format!("{error}\nIf cargo-deny is not installed, refer to doc/en/developer/README.md")
+        })?;
+    }
+    Ok(())
 }
 
 /// True if the crate can contain unsafe code: the interfaces to C libraries,

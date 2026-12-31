@@ -14,7 +14,7 @@ allow = [
     "AGPL-3.0-only",
     # Most of the crates from other persons
     "MIT",
-    # libloading: opens the libraries of JACK and ALSA
+    # libloading: opens the libraries of JACK, ALSA and AAC
     "ISC",
     # unicode-ident: a build tool with data of the Unicode standard
     "Unicode-3.0",
@@ -29,7 +29,7 @@ allow = [
 multiple-versions = "deny"
 wildcards = "deny"
 # Approved: two versions of these crates. syn is only a build tool. The old
-# windows-link comes only from libloading, which we do not use on Windows.
+# windows-link comes only from libloading.
 skip = [
     { crate = "syn@2", reason = "windows-implement and windows-interface need it" },
     { crate = "windows-link@0.2", reason = "libloading needs it" },
@@ -40,10 +40,10 @@ allow-wildcard-paths = true
 # The project owner must approve each crate from other persons first.
 allow = [
     # The crates of overseer
-    "fdkaac-sys",
     "ffmpeg-sys",
     "mpg123-sys",
     "overseer",
+    "overseer-aac-sys",
     "overseer-alsa-sys",
     "overseer-asio-sys",
     "overseer-audio",
