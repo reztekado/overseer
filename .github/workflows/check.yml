@@ -38,9 +38,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # cargo-deny uses git to get the list of known security problems.
       - name: Install the Fedora packages
         run: |
-          dnf install --assumeyes --setopt=install_weak_deps=False gcc rustup
+          dnf install --assumeyes --setopt=install_weak_deps=False gcc git-core rustup
           rustup-init -y --no-modify-path --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Install the Rust version of rust-toolchain.toml
