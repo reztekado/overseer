@@ -7,6 +7,7 @@
 
 mod crates;
 mod docs;
+mod pipewire;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -19,6 +20,8 @@ Commands:
   format          Make sure that the code has the standard format
   lint            Do the strict code check. Each warning is an error
   test            Do the tests
+  test-pipewire   Test the PipeWire connection with a service of its own (Linux).
+                  This is not a part of check
   docs            Compare the English and the Portuguese documents
   docs --strict   As docs, but a page that is not current is an error
   docs --accept   Record that all the Portuguese pages are current
@@ -51,6 +54,7 @@ fn run(args: &[&str]) -> Result {
         ["format"] => format(&root),
         ["lint"] => lint(&root),
         ["test"] => test(&root),
+        ["test-pipewire"] => pipewire::test(&root),
         ["docs"] => docs::check(&root, false),
         ["docs", "--strict"] => docs::check(&root, true),
         ["docs", "--accept"] => docs::accept(&root),
@@ -93,19 +97,28 @@ fn test(root: &Path) -> Result {
 
 /// Starts cargo in the main folder, and waits until it stops.
 fn cargo(root: &Path, args: &[&str]) -> Result {
-    let command = format!("cargo {}", args.join(" "));
-    println!("> {command}");
+    run_command(&mut cargo_command(root, args), args)
+}
+
+fn cargo_command(root: &Path, args: &[&str]) -> Command {
     // Cargo sets CARGO to its own path when it starts xtask.
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let status = Command::new(cargo)
-        .args(args)
-        .current_dir(root)
+    let mut command = Command::new(cargo);
+    command.args(args).current_dir(root);
+    command
+}
+
+/// Starts a Cargo command. `args` is only for the messages.
+fn run_command(command: &mut Command, args: &[&str]) -> Result {
+    let text = format!("cargo {}", args.join(" "));
+    println!("> {text}");
+    let status = command
         .status()
-        .map_err(|error| format!("Cannot start {command}: {error}"))?;
+        .map_err(|error| format!("Cannot start {text}: {error}"))?;
     if status.success() {
         Ok(())
     } else {
-        Err(format!("This command found a problem: {command}"))
+        Err(format!("This command found a problem: {text}"))
     }
 }
 

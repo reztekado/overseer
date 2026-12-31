@@ -7,7 +7,8 @@ The crate `overseer-sound` gives the samples of a sound card to the measurements
 | Sound system | Status |
 |---|---|
 | Simulated device, for tests | Ready |
-| PipeWire and JACK on Fedora | Not started |
+| PipeWire on Fedora | Ready. Tested on Fedora with a Behringer UMC202HD at 192 kHz for 10 seconds |
+| JACK on Fedora | Not started |
 | WASAPI and ASIO on Windows | Not started |
 | ALSA on Fedora, recording only | Not started |
 
@@ -41,6 +42,25 @@ Each block has the position of its first frame. A frame contains one sample of e
 
 The queue contains 2 seconds of samples or more.
 
+## PipeWire
+
+`overseer-pipewire-sys` contains a small C adapter. It uses the headers of PipeWire, and it opens the library at the first use. Thus the program also starts on a computer without PipeWire. PipeWire 1.6 or newer is necessary.
+
+PipeWire always gives 32-bit floating point samples to overseer. These are exact for a card with up to 24 bits.
+
+PipeWire can change the samples. The path is `Checked` only if all these conditions are true, and overseer looks at them again during the measurement:
+
+- The card and PipeWire have the rate of the request. overseer asks PipeWire for this rate, and all the programs on the computer then use it.
+- The card is the clock of PipeWire. If not, PipeWire adapts the rate of the card.
+- The volume of the card and of our stream is 100 %, and mute is off.
+- No other program is connected to our stream.
+
+PipeWire has two volume values, and it does not tell which one it applies. Thus overseer requires 100 % for both. For a card with a volume control of its own, this is stricter than necessary.
+
+If the measurement is too slow, the size of a gap is exact. If the card itself loses samples, PipeWire only estimates the number, and overseer reports the size as not known.
+
+If a different program changes the rate, the stream ends with `RateChanged`.
+
 ## Rules for the thread of the sound system
 
 This thread has a strict time limit. In it, do not:
@@ -66,4 +86,12 @@ This thread has a strict time limit. In it, do not:
 
 `cargo test --package overseer-sound` does the tests. They need no sound card, because the simulated device supplies samples with known values. It can also lose samples, stop, change its rate, or be busy.
 
-The computers of GitHub have no sound card. Thus each real sound system also needs a test by a person with a real card.
+`cargo xtask test-pipewire` tests the PipeWire connection. It starts a PipeWire service of its own with a virtual device, so it does not change the sound of the computer. It compares each sample at 48 kHz and 192 kHz, and it changes the volume, changes the rate and removes the device. On Fedora, it needs the packages `pipewire`, `pipewire-utils` and `wireplumber`.
+
+The computers of GitHub have no sound card. Thus each real sound system also needs a test by a person with a real card. For this test, use the example program:
+
+```
+cargo run --release --package overseer-sound --example sound-card-test
+```
+
+Without more words, it shows the devices. With the name of a device after `--`, it records the device and shows the path, the gaps, the clock and the level.

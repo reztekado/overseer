@@ -10,7 +10,7 @@ yanked = "deny"
 [licenses]
 # Add a licence only together with an approved crate that needs it.
 # The licence must agree with AGPL-3.0-only.
-allow = ["AGPL-3.0-only"]
+allow = ["AGPL-3.0-only", "MIT"]
 
 [bans]
 multiple-versions = "deny"
@@ -30,6 +30,7 @@ allow = [
     "overseer-dsp",
     "overseer-fm",
     "overseer-input",
+    "overseer-pipewire-sys",
     "overseer-report",
     "overseer-rules",
     "overseer-server",
@@ -37,7 +38,10 @@ allow = [
     "overseer-sound",
     "rtlsdr-sys",
     "xtask",
-    # Approved crates from other persons: none
+    # Approved crates from other persons: the compilation of C code
+    "cc",
+    "find-msvc-tools",
+    "shlex",
 ]
 
 [sources]

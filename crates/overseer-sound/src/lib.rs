@@ -15,13 +15,15 @@
 //! 3. The block converts one channel to floating point, with no change of the
 //!    value.
 //!
-//! This version has only the [`simulated`] system. It has no real device, and
-//! it is for tests.
+//! This version has PipeWire on Linux, and the [`simulated`] system, which has no
+//! real device and is for tests.
 
 mod address;
 mod block;
 mod device;
 mod error;
+#[cfg(target_os = "linux")]
+pub mod pipewire;
 pub mod queue;
 mod sample;
 pub mod simulated;
@@ -32,7 +34,9 @@ pub use block::Block;
 pub use device::{Device, find_device};
 pub use error::Error;
 pub use sample::{BitUse, Encoding, Layout};
-pub use stream::{Actual, End, Event, InputRequest, InputStream, Loss, LossCause, PathState};
+pub use stream::{
+    Actual, End, Event, InputRequest, InputStream, Loss, LossCause, OpenDevice, PathState,
+};
 
 /// A sound system of the computer, for example PipeWire.
 pub trait SoundSystem {

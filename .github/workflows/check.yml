@@ -142,7 +142,8 @@ jobs:
       - name: Install the Fedora packages
         if: matrix.container
         run: |
-          dnf install --assumeyes --setopt=install_weak_deps=False gcc rustup zstd
+          dnf install --assumeyes --setopt=install_weak_deps=False gcc rustup zstd \
+            pipewire pipewire-devel pipewire-utils wireplumber
           # GitHub changes HOME, but rustup-init must have the home folder of the user.
           CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" HOME=/root \
             rustup-init -y --no-modify-path --default-toolchain none
@@ -177,6 +178,10 @@ jobs:
             ${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml', '.cargo/**', 'native/**', '.github/workflows/check.yml') }}"
       - run: cargo xtask lint
       - run: cargo xtask test
+      # A real PipeWire service with a virtual device. GitHub has no sound cards.
+      - name: Test the PipeWire connection
+        if: matrix.container
+        run: cargo xtask test-pipewire
       - name: Start the program
         run: cargo run --locked
       # Cargo compares the times of the source files. In a new copy of the

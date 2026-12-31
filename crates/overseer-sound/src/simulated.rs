@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use crate::queue::{Writer, queue};
 use crate::{
-    Actual, Device, Encoding, End, Error, InputRequest, InputStream, Layout, PathState,
+    Actual, Device, Encoding, End, Error, InputRequest, InputStream, Layout, OpenDevice, PathState,
     SoundSystem, System, find_device,
 };
 
@@ -76,6 +76,7 @@ impl SimulatedDevice {
             system: System::Simulated,
             name: self.name.clone(),
             full_name: self.full_name.clone(),
+            description: self.full_name.clone(),
             channels: self.channels,
             rates_hz: self.rates_hz.clone(),
             encodings: self
@@ -155,6 +156,7 @@ impl SoundSystem for Simulated {
             rate_hz: request.rate_hz,
             channels: device.channels,
             encoding: layout.encoding(),
+            device_bits: Some(layout.encoding().resolution_bits()),
             path: PathState::Direct,
         };
         let stop = Arc::new(AtomicBool::new(false));
@@ -270,6 +272,12 @@ fn supply(
 struct Running {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+}
+
+impl OpenDevice for Running {
+    fn path(&self) -> PathState {
+        PathState::Direct
+    }
 }
 
 impl Drop for Running {
