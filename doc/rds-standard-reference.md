@@ -829,7 +829,7 @@ We found these items when we compared the parts and calculated the examples. The
 
 ## Edition check
 
-Project rule: always use the latest edition. We did this check on 2026-12-31. IEC pages do not show a status word. Thus, “no newer edition” means that the page of the document shows none.
+Project rule: always use the latest edition. We did this check on 2026-12-31. IEC pages do not show a status word. Thus, “no newer edition” means that the page of the document shows none. The project owner also checked the IEC 62106 files by hand on the same date and confirmed that they are current.
 
 | Document | Latest edition | Result |
 | --- | --- | --- |
