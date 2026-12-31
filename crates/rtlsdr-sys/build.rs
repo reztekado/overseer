@@ -20,6 +20,10 @@ fn main() {
     driver(&system, simulated);
     adapter(simulated);
     libusb(&system);
+    if system == "windows" {
+        // libusb uses a hidden window to get the messages about new devices.
+        println!("cargo:rustc-link-lib=user32");
+    }
 }
 
 /// The options for all the C files.
