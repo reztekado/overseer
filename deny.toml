@@ -16,6 +16,8 @@ allow = [
     "MIT",
     # libloading: opens the JACK library
     "ISC",
+    # unicode-ident: a build tool with data of the Unicode standard
+    "Unicode-3.0",
     # rtlsdr-sys: the RTL-SDR driver and libusb
     "GPL-2.0-or-later",
     "LGPL-2.1-or-later",
@@ -24,6 +26,12 @@ allow = [
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"
+# Approved: two versions of these crates. syn is only a build tool. The old
+# windows-link comes only from libloading, for JACK, which is not on Windows.
+skip = [
+    { crate = "syn@2", reason = "windows-implement and windows-interface need it" },
+    { crate = "windows-link@0.2", reason = "libloading needs it" },
+]
 allow-wildcard-paths = true
 # The complete list of permitted crates. A crate that is not in this list
 # stops the check, also when a different crate brings it in.
@@ -49,6 +57,7 @@ allow = [
     "rtlsdr-sys",
     "xtask",
     # Approved crates from other persons
+    "autocfg",
     "bitflags",
     "cc",
     "cfg-if",
@@ -58,10 +67,24 @@ allow = [
     "libc",
     "libloading",
     "log",
+    "num-integer",
+    "num-traits",
     "pkg-config",
+    "pollster",
+    "proc-macro2",
+    "quote",
     "shlex",
-    # Only in Cargo.lock: libloading uses it on Windows, but JACK is only for Linux
+    "syn",
+    "thiserror",
+    "thiserror-impl",
+    "unicode-ident",
+    "wasapi",
+    "windows-core",
+    "windows-implement",
+    "windows-interface",
     "windows-link",
+    "windows-result",
+    "windows-strings",
 ]
 
 [sources]
