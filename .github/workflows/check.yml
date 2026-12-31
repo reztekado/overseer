@@ -97,7 +97,10 @@ jobs:
             runner: ubuntu-26.04
             container: fedora:45
           # GitHub has no Windows 10 or Windows 11 computers for x64. This is
-          # thus not a test on the target systems themselves.
+          # thus not a test on the target systems themselves. Windows Server 2022
+          # is older than Windows 11, so it helps to find problems on Windows 10.
+          - system: Windows Server 2022
+            runner: windows-2022
           - system: Windows Server 2025
             runner: windows-2025
     runs-on: ${{ matrix.runner }}

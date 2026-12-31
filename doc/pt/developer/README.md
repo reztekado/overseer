@@ -1,4 +1,4 @@
-<!-- en: 2cdcf2e7706f0668 -->
+<!-- en: 7ce3659a132761d9 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -31,7 +31,7 @@ cargo xtask check
 
 As mesmas verificações são feitas no GitHub para cada alteração proposta. A verificação do código e os testes são feitos no Fedora 44, no Fedora 45 e no Windows. Se você alterar somente documentos, o GitHub não compila o programa.
 
-Os sistemas previstos são o Windows 10, o Windows 11 e as duas últimas versões do Fedora com suporte. Para Windows em x64, o GitHub tem somente o Windows Server. Por isso, as verificações são feitas no Windows Server 2025, e não são um teste no Windows 10 ou no Windows 11. Antes de um lançamento, teste o programa nesses dois sistemas.
+Os sistemas previstos são o Windows 10, o Windows 11 e as duas últimas versões do Fedora com suporte. Para Windows em x64, o GitHub tem somente o Windows Server. Por isso, as verificações são feitas no Windows Server 2022 e 2025, e não são um teste no Windows 10 ou no Windows 11. Antes de um lançamento, teste o programa nesses dois sistemas.
 
 Você também pode fazer uma verificação de cada vez:
 
