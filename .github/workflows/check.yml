@@ -1,5 +1,8 @@
 # The checks of each proposed change. After a merge, the same checks operate
-# on the main branch, and they save the cache for the next proposed changes.
+# on the main branch.
+#
+# Only a proposed change uses a cache. The main branch is the source of the
+# releases, so it compiles everything again and never uses a cache.
 #
 # The Linux target of overseer is Fedora. GitHub has no Fedora computers, so
 # the Linux checks operate in the container images of the Fedora project. Ubuntu is
@@ -151,6 +154,7 @@ jobs:
         run: rustup toolchain install
       - name: Find the versions of the compilers
         id: tools
+        if: github.event_name == 'pull_request'
         env:
           CONTAINER: ${{ matrix.container }}
         run: |
@@ -167,6 +171,7 @@ jobs:
       # restore-keys, because these can bring back the files of an old key.
       - name: Get the compiled crates from the cache
         id: cache
+        if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -183,11 +188,10 @@ jobs:
       # repository, a changed file can be older than the cache, and Cargo then
       # uses the old result. Thus the cache must not contain our own crates.
       - name: Remove our own crates before the save
-        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        if: github.event_name == 'pull_request' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
-      # Only the main branch writes the cache, so that proposed changes do not fill it.
       - name: Save the compiled crates in the cache
-        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        if: github.event_name == 'pull_request' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
