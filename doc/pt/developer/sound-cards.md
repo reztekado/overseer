@@ -1,4 +1,4 @@
-<!-- en: 9c7c5605cd60dc58 -->
+<!-- en: 7457a757677bec7a -->
 # Placas de som
 
 O crate `overseer-sound` entrega as amostras de uma placa de som às medições. Ele tem uma única interface para todos os sistemas de som. Por isso, as medições não sabem qual deles está em uso.
@@ -14,7 +14,7 @@ O crate `overseer-sound` entrega as amostras de uma placa de som às medições.
 | ASIO no Windows | Pronto. Testado com um driver simulado e, no Wine, com o driver de exemplo da Steinberg. Não testado no Windows com uma placa real |
 | ALSA no Fedora, somente gravação | Pronto. Testado com um dispositivo virtual. Não testado com uma placa real |
 
-Por enquanto, o crate tem somente entradas. As saídas, para escuta, virão depois.
+O PipeWire e o WASAPI também têm uma saída, somente para escuta. Consulte [Escuta](#escuta).
 
 ## O caminho das amostras
 
@@ -164,6 +164,21 @@ Uma thread do overseer procura novas amostras a cada 10 ms. O driver guarda as a
 
 Se a placa não está mais presente, o stream termina com `Removed`.
 
+## Escuta
+
+O trait `SoundOutput` abre um dispositivo de saída ou o dispositivo padrão do usuário. A saída tem 1 ou 2 canais. O som passa pelo mixer do computador, que converte a taxa se necessário.
+
+**Não use a saída para uma medição.** As amostras não são exatas, por estes motivos:
+
+- Os relógios da fonte e da saída são diferentes. O overseer mantém 0,2 segundo de som em reserva. Se a reserva fica grande ou pequena demais, o overseer torna alguns blocos da saída um quadro mais curtos ou mais longos.
+- As amostras acima do fundo de escala são limitadas, e um valor que não é um número vira silêncio.
+
+`OutputStream::write` nunca espera. Se a saída é lenta demais, o overseer descarta som e informa o número de quadros descartados. Por isso, a escuta não atrasa uma medição. Se a fonte é lenta demais, a saída fica em silêncio até a reserva estar cheia novamente.
+
+Se o usuário remove o dispositivo, o PipeWire seleciona outro. No Windows, a saída termina, e `OutputStream::is_ended` informa isso.
+
+Um driver de som com defeito não pode parar uma medição. Por isso, o programa principal deve abrir a saída em um processo próprio.
+
 ## Regras para a thread do sistema de som
 
 Esta thread tem um limite de tempo rigoroso. Nela, não:
@@ -189,7 +204,7 @@ O `queue::Writer` segue estas regras. O leitor procura novas amostras a cada 5 m
 
 `cargo test --package overseer-sound` faz os testes. Eles não precisam de uma placa de som, porque o dispositivo simulado fornece amostras com valores conhecidos. Ele também pode perder amostras, parar, mudar a taxa ou estar ocupado.
 
-`cargo xtask test-pipewire` testa a conexão com o PipeWire. Ele inicia um serviço PipeWire próprio com um dispositivo virtual. Por isso, não altera o som do computador. Ele compara cada amostra em 48 kHz e 192 kHz, altera o volume, altera a taxa e remove o dispositivo. No Fedora, ele precisa dos pacotes `pipewire`, `pipewire-utils` e `wireplumber`.
+`cargo xtask test-pipewire` testa a conexão com o PipeWire. Ele inicia um serviço PipeWire próprio com um dispositivo virtual. Por isso, não altera o som do computador. Ele compara cada amostra em 48 kHz e 192 kHz, altera o volume, altera a taxa e remove o dispositivo. Ele também reproduz amostras conhecidas em uma saída virtual e as compara. No Fedora, ele precisa dos pacotes `pipewire`, `pipewire-utils` e `wireplumber`.
 
 `cargo xtask test-jack` testa a conexão com o JACK da mesma maneira. Ele inicia um servidor JACK com uma placa de som virtual em 48 kHz e 192 kHz e, depois, a interface JACK do PipeWire. Um programa do teste fornece amostras conhecidas, e também causa perdas e altera as conexões. No Fedora, ele também precisa dos pacotes `jack-audio-connection-kit` e `pipewire-jack-audio-connection-kit-libs`.
 
@@ -197,7 +212,7 @@ O `queue::Writer` segue estas regras. O leitor procura novas amostras a cada 5 m
 
 `tests/asio.rs` testa a conexão com o ASIO no Windows, com um driver simulado no crate `overseer-asio-sys`. Ele compara cada amostra em cinco formatos e causa perdas, um reset, uma remoção e uma mudança de taxa. O driver simulado altera o registro somente para o programa de teste. Ele não usa a função do Windows que abre um driver. Testamos essa função no Wine, com o driver de exemplo do SDK da Steinberg.
 
-Não há um teste automático do WASAPI com amostras, porque o GitHub só tem computadores Windows sem dispositivo de som. Lá, os testes apenas confirmam que as funções do Windows respondem. Para testar as amostras sem o Windows, usamos a versão para Windows do teste no Wine, com um dispositivo virtual do PulseAudio. O Wine não é o Windows. Por isso, isso não substitui um teste no Windows 10 e no Windows 11.
+Não há um teste automático do WASAPI com amostras, porque o GitHub só tem computadores Windows sem dispositivo de som. Lá, os testes apenas confirmam que as funções do Windows respondem. Para testar as amostras sem o Windows, usamos a versão para Windows do teste no Wine, com um dispositivo virtual do PulseAudio. Da mesma maneira, reproduzimos um tom e não encontramos nenhuma lacuna nele. O Wine não é o Windows. Por isso, isso não substitui um teste no Windows 10 e no Windows 11.
 
 Os computadores do GitHub não têm placa de som. Por isso, cada sistema de som real também precisa de um teste feito por uma pessoa com uma placa real. Para esse teste, use o programa de exemplo:
 
@@ -205,4 +220,4 @@ Os computadores do GitHub não têm placa de som. Por isso, cada sistema de som 
 cargo run --release --package overseer-sound --example sound-card-test
 ```
 
-Sem outras palavras, ele mostra os dispositivos. Com o número ou o endereço de um dispositivo depois de `--`, ele grava o dispositivo e mostra o caminho, as lacunas, o relógio e o nível.
+Sem outras palavras, ele mostra os dispositivos. Com o número ou o endereço de um dispositivo depois de `--`, ele grava o dispositivo e mostra o caminho, as lacunas, o relógio e o nível. Com `tone`, ele reproduz um tom baixo.

@@ -13,7 +13,7 @@ The crate `overseer-sound` gives the samples of a sound card to the measurements
 | ASIO on Windows | Ready. Tested with a simulated driver, and in Wine with the example driver of Steinberg. Not tested on Windows with a real card |
 | ALSA on Fedora, recording only | Ready. Tested with a virtual device. Not tested with a real card |
 
-The crate has only inputs now. Outputs, for listening, come later.
+PipeWire and WASAPI also have an output, only for listening. Refer to [Listening](#listening).
 
 ## The path of the samples
 
@@ -163,6 +163,21 @@ A thread of overseer looks for new samples each 10 ms. The driver keeps the samp
 
 If the card is not there any more, the stream ends with `Removed`.
 
+## Listening
+
+The trait `SoundOutput` opens an output device, or the usual device of the user. The output has 1 or 2 channels. The sound goes through the mixer of the computer, which converts the rate if this is necessary.
+
+**Do not use the output for a measurement.** The samples are not exact, for these reasons:
+
+- The clocks of the source and of the output are different. overseer keeps 0.2 seconds of sound in reserve. If the reserve becomes too large or too small, overseer makes some blocks of the output one frame shorter or longer.
+- Samples above full scale are limited, and a value that is not a number becomes silence.
+
+`OutputStream::write` never waits. If the output is too slow, overseer discards sound and gives the number of discarded frames. Thus listening does not delay a measurement. If the source is too slow, the output gives silence until the reserve is full again.
+
+If the user removes the device, PipeWire selects a different one. On Windows, the output ends, and `OutputStream::is_ended` tells it.
+
+A defective sound driver must not stop a measurement. Thus the core program must open the output in a process of its own.
+
 ## Rules for the thread of the sound system
 
 This thread has a strict time limit. In it, do not:
@@ -188,7 +203,7 @@ This thread has a strict time limit. In it, do not:
 
 `cargo test --package overseer-sound` does the tests. They need no sound card, because the simulated device supplies samples with known values. It can also lose samples, stop, change its rate, or be busy.
 
-`cargo xtask test-pipewire` tests the PipeWire connection. It starts a PipeWire service of its own with a virtual device, so it does not change the sound of the computer. It compares each sample at 48 kHz and 192 kHz, and it changes the volume, changes the rate and removes the device. On Fedora, it needs the packages `pipewire`, `pipewire-utils` and `wireplumber`.
+`cargo xtask test-pipewire` tests the PipeWire connection. It starts a PipeWire service of its own with a virtual device, so it does not change the sound of the computer. It compares each sample at 48 kHz and 192 kHz, and it changes the volume, changes the rate and removes the device. It also plays known samples to a virtual output and compares them. On Fedora, it needs the packages `pipewire`, `pipewire-utils` and `wireplumber`.
 
 `cargo xtask test-jack` tests the JACK connection in the same way. It starts a JACK server with a virtual sound card at 48 kHz and 192 kHz, and then the JACK interface of PipeWire. A program in the test supplies known samples, and also makes losses and changes the connections. On Fedora, it also needs the packages `jack-audio-connection-kit` and `pipewire-jack-audio-connection-kit-libs`.
 
@@ -196,7 +211,7 @@ This thread has a strict time limit. In it, do not:
 
 `tests/asio.rs` tests the ASIO connection on Windows, with a simulated driver in the crate `overseer-asio-sys`. It compares each sample in five formats, and it makes losses, a reset, a removal and a change of the rate. The simulated driver changes the registry only for the test program. It does not use the Windows function that opens a driver. We tested this function in Wine, with the example driver of the Steinberg SDK.
 
-There is no automatic test of WASAPI with samples, because GitHub has only Windows computers without a sound device. The tests there only make sure that the Windows functions answer. To test the samples without Windows, we used the Windows version of the test in Wine, with a virtual device of PulseAudio. Wine is not Windows, so this does not replace a test on Windows 10 and 11.
+There is no automatic test of WASAPI with samples, because GitHub has only Windows computers without a sound device. The tests there only make sure that the Windows functions answer. To test the samples without Windows, we used the Windows version of the test in Wine, with a virtual device of PulseAudio. In the same way, we played a tone and found no gap in it. Wine is not Windows, so this does not replace a test on Windows 10 and 11.
 
 The computers of GitHub have no sound card. Thus each real sound system also needs a test by a person with a real card. For this test, use the example program:
 
@@ -204,4 +219,4 @@ The computers of GitHub have no sound card. Thus each real sound system also nee
 cargo run --release --package overseer-sound --example sound-card-test
 ```
 
-Without more words, it shows the devices. With the number or the address of a device after `--`, it records the device and shows the path, the gaps, the clock and the level.
+Without more words, it shows the devices. With the number or the address of a device after `--`, it records the device and shows the path, the gaps, the clock and the level. With `tone`, it plays a quiet tone.

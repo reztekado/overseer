@@ -115,6 +115,7 @@ struct connection {
 	struct pw_registry *registry;
 	struct spa_hook core_listener, registry_listener;
 	struct node *nodes;
+	bool outputs;        // look for outputs, not for inputs
 	int waiting, done;   // numbers of the synchronization
 	int error;
 	struct ovpw_stream *stream; // NULL when we only list the devices
@@ -342,8 +343,9 @@ static void on_global(void *data, uint32_t id, uint32_t permissions, const char 
 				atomic_store(&s->own_id, id);
 				watch(s->own);
 			}
-		} else if (spa_streq(class, "Audio/Source") ||
-			   spa_streq(class, "Audio/Source/Virtual")) {
+		} else if (c->outputs ? spa_streq(class, "Audio/Sink")
+				      : spa_streq(class, "Audio/Source") ||
+						spa_streq(class, "Audio/Source/Virtual")) {
 			struct node *node = add_node(c, id, name, description ? description : name);
 			if (node != NULL && node->proxy != NULL)
 				pw_node_enum_params((struct pw_node *)node->proxy, 0,
@@ -462,9 +464,9 @@ static void disconnect(struct connection *c)
 		pw.pw_thread_loop_destroy(c->loop);
 }
 
-int ovpw_devices(ovpw_device_fn found, void *user, char *message)
+int ovpw_devices(int outputs, ovpw_device_fn found, void *user, char *message)
 {
-	struct connection c = { 0 };
+	struct connection c = { .outputs = outputs != 0 };
 	int result = connect_to_pipewire(&c, message);
 	if (result == OVPW_OK) {
 		pw.pw_thread_loop_lock(c.loop);
@@ -714,4 +716,138 @@ void ovpw_close(struct ovpw_stream *s)
 	pw.pw_thread_loop_unlock(c->loop);
 	disconnect(c);
 	free(s);
+}
+
+// ----------------------------------------------------------------- Output
+
+struct ovpw_player {
+	struct connection connection;
+	struct pw_stream *stream;
+	struct spa_hook listener;
+	uint32_t frame_size;
+	ovpw_fill_fn fill;
+	void *user;
+	atomic_bool ended;
+};
+
+static void on_player_state(void *data, enum pw_stream_state old, enum pw_stream_state state,
+			    const char *error)
+{
+	struct ovpw_player *p = data;
+	if (state == PW_STREAM_STATE_ERROR ||
+	    (state == PW_STREAM_STATE_UNCONNECTED && old != state))
+		atomic_store(&p->ended, true);
+}
+
+// In the data thread.
+static void on_player_process(void *data)
+{
+	struct ovpw_player *p = data;
+	struct pw_buffer *buffer = pw.pw_stream_dequeue_buffer(p->stream);
+	if (buffer == NULL)
+		return;
+	struct spa_data *d = &buffer->buffer->datas[0];
+	uint32_t frames = d->data != NULL ? d->maxsize / p->frame_size : 0;
+	if (buffer->requested != 0)
+		frames = SPA_MIN(frames, buffer->requested);
+	if (frames > 0)
+		p->fill(p->user, d->data, (size_t)frames * p->frame_size);
+	d->chunk->offset = 0;
+	d->chunk->stride = (int32_t)p->frame_size;
+	d->chunk->size = frames * p->frame_size;
+	pw.pw_stream_queue_buffer(p->stream, buffer);
+}
+
+static const struct pw_stream_events player_events = {
+	PW_VERSION_STREAM_EVENTS,
+	.state_changed = on_player_state,
+	.process = on_player_process,
+};
+
+// The caller has the lock.
+static int start_player(struct ovpw_player *p, const char *device, uint32_t rate,
+			uint32_t channels)
+{
+	struct pw_properties *props = pw.pw_properties_new(
+		PW_KEY_MEDIA_TYPE, "Audio",
+		PW_KEY_MEDIA_CATEGORY, "Playback",
+		PW_KEY_MEDIA_ROLE, "Music",
+		PW_KEY_APP_NAME, "overseer",
+		PW_KEY_NODE_NAME, "overseer-output",
+		PW_KEY_NODE_DESCRIPTION, "overseer output",
+		NULL);
+	if (props == NULL)
+		return -ENOMEM;
+	if (device != NULL)
+		pw.pw_properties_setf(props, PW_KEY_TARGET_OBJECT, "%s", device);
+	pw.pw_properties_setf(props, PW_KEY_NODE_LATENCY, "%u/%u", rate / 48, rate);
+	p->stream = pw.pw_stream_new(p->connection.core, "overseer", props);
+	if (p->stream == NULL)
+		return -errno;
+	pw.pw_stream_add_listener(p->stream, &p->listener, &player_events, p);
+
+	uint8_t memory[1024];
+	struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(memory, sizeof(memory));
+	struct spa_audio_info_raw info = SPA_AUDIO_INFO_RAW_INIT(
+		.format = SPA_AUDIO_FORMAT_F32_LE,
+		.rate = rate,
+		.channels = channels);
+	info.position[0] = channels == 1 ? SPA_AUDIO_CHANNEL_MONO : SPA_AUDIO_CHANNEL_FL;
+	info.position[1] = SPA_AUDIO_CHANNEL_FR;
+	const struct spa_pod *params[] = {
+		spa_format_audio_raw_build(&builder, SPA_PARAM_EnumFormat, &info),
+	};
+	return pw.pw_stream_connect(p->stream, PW_DIRECTION_OUTPUT, PW_ID_ANY,
+				    PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS |
+					    PW_STREAM_FLAG_RT_PROCESS,
+				    params, 1);
+}
+
+int ovpw_play(const char *device, uint32_t rate, uint32_t channels, ovpw_fill_fn fill,
+	      void *user, struct ovpw_player **player, char *message)
+{
+	struct ovpw_player *p = calloc(1, sizeof(*p));
+	if (p == NULL) {
+		put_message(message, "There is no free memory");
+		return OVPW_NOT_AVAILABLE;
+	}
+	p->connection.outputs = true;
+	p->frame_size = channels * sizeof(float);
+	p->fill = fill;
+	p->user = user;
+
+	int result = connect_to_pipewire(&p->connection, message);
+	if (result == OVPW_OK) {
+		pw.pw_thread_loop_lock(p->connection.loop);
+		int error = start_player(p, device, rate, channels);
+		pw.pw_thread_loop_unlock(p->connection.loop);
+		if (error < 0) {
+			put_message(message, "PipeWire did not open the stream: %s",
+				    strerror(-error));
+			result = OVPW_NOT_AVAILABLE;
+		}
+	}
+	if (result != OVPW_OK) {
+		ovpw_play_close(p);
+		return result;
+	}
+	*player = p;
+	return OVPW_OK;
+}
+
+int ovpw_play_ended(struct ovpw_player *p)
+{
+	return atomic_load(&p->ended);
+}
+
+void ovpw_play_close(struct ovpw_player *p)
+{
+	struct connection *c = &p->connection;
+	if (p->stream != NULL) {
+		pw.pw_thread_loop_lock(c->loop);
+		pw.pw_stream_destroy(p->stream);
+		pw.pw_thread_loop_unlock(c->loop);
+	}
+	disconnect(c);
+	free(p);
 }

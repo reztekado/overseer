@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! A test of a real sound card, for a person. It shows the input devices, or it
-//! records one device and shows what overseer finds. It writes no files.
+//! A test of a real sound card, for a person. It shows the devices, records one
+//! input and shows what overseer finds, or plays a tone. It writes no files.
 
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -17,16 +17,18 @@ use overseer_sound::pipewire::PipeWire;
 #[cfg(windows)]
 use overseer_sound::wasapi::{Mode, Wasapi};
 use overseer_sound::{
-    Address, BitUse, Block, Device, Error, Event, InputRequest, InputStream, PathState,
-    SoundSystem, System,
+    Address, BitUse, Block, Device, Error, Event, InputRequest, InputStream, OutputRequest,
+    PathState, SoundOutput, SoundSystem, System,
 };
 
 const USAGE: &str = "\
 Usage:
-  sound-card-test                                      Show the input devices
-  sound-card-test <device> [rate] [seconds] [shared]   Test a device
+  sound-card-test                                      Show the devices
+  sound-card-test <device> [rate] [seconds] [shared]   Test an input
+  sound-card-test tone [output] [seconds]              Play a quiet tone
 
-The device is a number or an address from the list.
+The device is a number or an address from the list. The output is a number from
+the list of outputs, and without it, the tone uses the usual device.
 The usual values are 192000 Hz and 10 seconds.
 For WASAPI on Windows, the test uses exclusive mode. The word shared selects
 shared mode.";
@@ -60,6 +62,9 @@ fn run(args: &[&str]) -> Result<(), String> {
             show_devices(shared);
             return Ok(());
         }
+        ["tone"] => return play_tone(None, 5),
+        ["tone", output] => return play_tone(Some(number(output)?), 5),
+        ["tone", output, seconds] => return play_tone(Some(number(output)?), number(seconds)?),
         [device] if !device.starts_with('-') => (device, 192_000, 10),
         [device, rate] => (device, number(rate)?, 10),
         [device, rate, seconds] => (device, number(rate)?, number(seconds)?),
@@ -120,6 +125,17 @@ fn open_system(system: System, shared: bool) -> Result<Box<dyn SoundSystem>, Err
     }
 }
 
+/// The sound system for listening.
+#[cfg(target_os = "linux")]
+fn open_output_system() -> Result<impl SoundOutput, Error> {
+    PipeWire::new()
+}
+
+#[cfg(windows)]
+fn open_output_system() -> Result<impl SoundOutput, Error> {
+    Ok(Wasapi::new(Mode::Shared))
+}
+
 fn unknown(system: System) -> Error {
     Error::SystemNotAvailable {
         system,
@@ -152,6 +168,59 @@ fn show_devices(shared: bool) {
         }
         println!();
     }
+    println!("Outputs, for listening:");
+    match open_output_system().and_then(|system| system.outputs()) {
+        Err(error) => println!("  {error}"),
+        Ok(outputs) if outputs.is_empty() => println!("  No output devices"),
+        Ok(outputs) => {
+            for (number, output) in (1..).zip(outputs) {
+                println!("  {number}. {}", output.description);
+            }
+        }
+    }
+}
+
+/// Plays 440 Hz at -30 dBFS, in the same steps as a source in real time.
+fn play_tone(output: Option<u32>, seconds: u32) -> Result<(), String> {
+    const RATE_HZ: u32 = 48_000;
+    const BLOCK: u32 = RATE_HZ / 100;
+    let text = |error: Error| error.to_string();
+    let system = open_output_system().map_err(text)?;
+    let device = match output {
+        None => None,
+        Some(number) => {
+            let index = (number as usize).wrapping_sub(1);
+            let device = system.outputs().map_err(text)?.into_iter().nth(index);
+            let device = device.ok_or_else(|| format!("The list has no output {number}"))?;
+            println!("Output:          {}", device.description);
+            Some(device.full_name)
+        }
+    };
+    let request = OutputRequest {
+        device,
+        rate_hz: RATE_HZ,
+        channels: 1,
+    };
+    let mut stream = system.open_output(&request).map_err(text)?;
+    println!("Playing {seconds} seconds ...");
+    let level = 10_f64.powf(-30.0 / 20.0);
+    let step = std::f64::consts::TAU * 440.0 / f64::from(RATE_HZ);
+    let start = Instant::now();
+    let mut discarded = 0;
+    for block in 0..seconds.saturating_mul(RATE_HZ / BLOCK) {
+        let first = block * BLOCK;
+        let samples: Vec<f32> = (first..first + BLOCK)
+            .map(|frame| ((f64::from(frame) * step).sin() * level) as f32)
+            .collect();
+        discarded += stream.write(&samples);
+        if stream.is_ended() {
+            return Err("The output device stopped".to_owned());
+        }
+        let next = Duration::from_millis(10) * (block + 1);
+        std::thread::sleep(next.saturating_sub(start.elapsed()));
+    }
+    println!("Discarded:       {discarded} frames");
+    Ok(())
 }
 
 /// The results of one channel.

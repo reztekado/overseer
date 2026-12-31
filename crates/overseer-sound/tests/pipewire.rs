@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 use overseer_sound::pipewire::PipeWire;
 use overseer_sound::simulated::sample;
 use overseer_sound::{
-    Block, Encoding, End, Error, Event, InputRequest, InputStream, PathState, SoundSystem,
+    Block, Encoding, End, Error, Event, InputRequest, InputStream, OutputRequest, PathState,
+    SoundOutput, SoundSystem,
 };
 
 const CHANNELS: u16 = 2;
@@ -38,6 +39,7 @@ fn real_service_with_a_virtual_device() {
     }
     finds_a_change_of_the_volume(&system);
     finds_a_change_of_the_rate(&system);
+    plays_identical_samples(&system);
     finds_a_removal(&system);
 }
 
@@ -131,6 +133,68 @@ fn finds_a_change_of_the_rate(system: &PipeWire) {
     );
 }
 
+/// The sound goes to a virtual output, and from there to the virtual input.
+fn plays_identical_samples(system: &PipeWire) {
+    const SPEAKERS: &str = "overseer-speakers";
+    const RATE_HZ: u32 = 48_000;
+    const FRAMES: u64 = 2 * RATE_HZ as u64;
+    add_node(SPEAKERS, "Audio/Sink");
+    let limit = Instant::now() + Duration::from_secs(10);
+    while !system
+        .outputs()
+        .unwrap()
+        .iter()
+        .any(|output| output.name == SPEAKERS && output.channels == CHANNELS)
+    {
+        assert!(Instant::now() < limit, "{:?}", system.outputs());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    run("wpctl", &["set-volume", &device_id(SPEAKERS), "1.0"]);
+    let mut request = OutputRequest {
+        device: Some("not there".to_owned()),
+        rate_hz: RATE_HZ,
+        channels: CHANNELS,
+    };
+    let error = Error::DeviceNotFound("not there".to_owned());
+    assert_eq!(system.open_output(&request).unwrap_err(), error);
+
+    request.device = Some(SPEAKERS.to_owned());
+    let mut input = system.open_input(&self::request(RATE_HZ)).unwrap();
+    let mut output = system.open_output(&request).unwrap();
+    // The source continues until the comparison is complete.
+    let (stop, stopped) = std::sync::mpsc::channel::<()>();
+    let source = std::thread::spawn(move || {
+        let start = Instant::now();
+        let mut discarded = 0;
+        for block in 0_u32.. {
+            let first = u64::from(block * RATE_HZ / 100);
+            let samples: Vec<f32> = (first..first + u64::from(RATE_HZ / 100))
+                .flat_map(known_frame)
+                .map(f32::from_le_bytes)
+                .collect();
+            discarded += output.write(&samples);
+            assert!(!output.is_ended());
+            let next = Duration::from_millis(10) * (block + 1);
+            let wait = next.saturating_sub(start.elapsed());
+            if stopped.recv_timeout(wait) != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                break;
+            }
+        }
+        discarded
+    });
+    for channel in ["FL", "FR"] {
+        connect(
+            &format!("{SPEAKERS}:monitor_{channel}"),
+            &format!("{DEVICE}:input_{channel}"),
+        );
+    }
+    let identical = count_identical(&mut input, FRAMES);
+    println!("Output: {identical} of {FRAMES} frames are identical");
+    assert_eq!(identical, FRAMES);
+    drop(stop);
+    assert_eq!(source.join().unwrap(), 0);
+}
+
 fn finds_a_removal(system: &PipeWire) {
     let mut stream = system.open_input(&request(48_000)).unwrap();
     read_until(&mut stream, Event::Samples);
@@ -168,8 +232,12 @@ fn run(program: &str, args: &[&str]) -> String {
 }
 
 fn add_device(name: &str) {
+    add_node(name, "Audio/Source/Virtual");
+}
+
+fn add_node(name: &str, class: &str) {
     let settings = format!(
-        "{{ factory.name=support.null-audio-sink node.name={name} media.class=Audio/Source/Virtual \
+        "{{ factory.name=support.null-audio-sink node.name={name} media.class={class} \
          object.linger=true audio.position=[FL FR] monitor.passthrough=true }}"
     );
     run("pw-cli", &["create-node", "adapter", &settings]);
