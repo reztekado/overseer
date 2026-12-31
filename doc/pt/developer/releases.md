@@ -1,4 +1,4 @@
-<!-- en: 0cf1e26fb96e4365 -->
+<!-- en: 66910ab67ac865f5 -->
 # Branches e lançamentos
 
 Esta página contém as regras para os branches. Ainda não há um lançamento do overseer. Os passos para publicar os arquivos virão com o primeiro lançamento.
@@ -55,9 +55,3 @@ Cada branch permanente tem um conjunto de regras no site do GitHub, em "Settings
 - O número de aprovações é 0, porque o dono não pode aprovar o próprio pull request.
 - `All checks` é um job do workflow que espera todos os outros jobs. Ele passa somente se todos passarem. Assim, as regras continuam corretas quando a lista de versões do Fedora ou do Windows muda.
 - Para `release`, a opção "up to date" pede o merge de `release` em `main`, por isso deve ficar desativada. Para `main`, a execução depois de cada merge encontra duas alterações que não funcionam juntas.
-
-## Auto-merge
-
-Com o auto-merge, o GitHub faz o merge de um pull request quando `All checks` passa. Use-o somente para um pull request para `main`, e somente depois que as regras de `main` estiverem ativas. Sem essas regras, o GitHub não espera as verificações.
-
-Depois de ativar o auto-merge em um pull request, não envie mais nada para o branch dele, a não ser que uma verificação falhe. Não use o auto-merge para `release`.

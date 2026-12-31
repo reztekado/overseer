@@ -54,9 +54,3 @@ Each permanent branch has a ruleset on the GitHub website, in "Settings", "Rules
 - The number of approvals is 0, because the owner cannot approve their own pull request.
 - `All checks` is one job of the workflow that waits for all the other jobs. It passes only if they pass. Thus the ruleset stays correct when the list of Fedora or Windows versions changes.
 - For `release`, the option "up to date" asks you to merge `release` into `main`, so it must stay off. For `main`, the run after each merge finds two changes that do not operate together.
-
-## Auto-merge
-
-With auto-merge, GitHub merges a pull request when `All checks` passes. Use it only for a pull request to `main`, and only after the ruleset of `main` is active. Without that ruleset, GitHub does not wait for the checks.
-
-After you enable auto-merge on a pull request, push nothing more to its branch, unless a check fails. Do not use auto-merge for `release`.
