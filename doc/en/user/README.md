@@ -7,6 +7,6 @@ overseer has no functions yet, and there is no version to install. This guide wi
 ## Target systems
 
 - Windows 10 and Windows 11
-- The Fedora versions that the Fedora project supports
+- Fedora: the last two supported releases, now 44 and 45
 
 overseer will operate in the Linux terminal and in the Windows console. The graphical interface will be a web page, with Google Chrome as the main browser.

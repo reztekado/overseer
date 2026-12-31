@@ -89,14 +89,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # All the Fedora versions that the Fedora project supports.
+          # The last two supported Fedora releases.
           - system: Fedora 44
             runner: ubuntu-26.04
             container: fedora:44
           - system: Fedora 45
             runner: ubuntu-26.04
             container: fedora:45
-          - system: Windows
+          # GitHub has no Windows 10 or Windows 11 computers for x64. This is
+          # thus not a test on the target systems themselves.
+          - system: Windows Server 2025
             runner: windows-2025
     runs-on: ${{ matrix.runner }}
     # Windows has no value here, so it does not use a container.

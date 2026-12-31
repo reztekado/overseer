@@ -28,7 +28,9 @@ Before you propose a change, do all the checks:
 cargo xtask check
 ```
 
-The same checks operate on GitHub for each proposed change. The code check and the tests operate on each supported Fedora version and on Windows. If you change only documents, GitHub does not compile the program.
+The same checks operate on GitHub for each proposed change. The code check and the tests operate on Fedora 44, Fedora 45 and Windows. If you change only documents, GitHub does not compile the program.
+
+The target systems are Windows 10, Windows 11, and the last two supported Fedora releases. For Windows on x64, GitHub has only Windows Server. Thus the checks operate on Windows Server 2025, and they are not a test on Windows 10 or Windows 11. Before a release, test the program on these two systems.
 
 You can also do one check at a time:
 
