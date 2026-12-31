@@ -12,6 +12,6 @@ overseer has no functions yet, and there is no version to install. This guide wi
 The program will operate on these processors:
 
 - x86_64: usual PC computers
-- aarch64 (64-bit ARM): Raspberry Pi 3, 4 and 5
+- aarch64 (64-bit ARM): Raspberry Pi 3, 4 and 5, with Fedora
 
 overseer will operate in the Linux terminal and in the Windows console. The graphical interface will be a web page, with Google Chrome as the main browser.

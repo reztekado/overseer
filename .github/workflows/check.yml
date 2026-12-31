@@ -2,7 +2,7 @@
 # on the main branch, and they save the cache for the next proposed changes.
 #
 # The Linux target of overseer is Fedora. GitHub has no Fedora computers, so
-# the Linux checks operate in the official Fedora container images. Ubuntu is
+# the Linux checks operate in the container images of the Fedora project. Ubuntu is
 # only the host of these containers.
 name: Check
 
@@ -29,7 +29,7 @@ jobs:
   rules:
     name: Format, crates and documents
     runs-on: ubuntu-26.04
-    container: fedora:45
+    container: quay.io/fedora/fedora:45
     timeout-minutes: 15
     env:
       CARGO_DENY_VERSION: 0.22.3
@@ -93,16 +93,16 @@ jobs:
           # The last two supported Fedora releases, on the two target architectures.
           - system: Fedora 44 x86_64
             runner: ubuntu-26.04
-            container: fedora:44
+            container: quay.io/fedora/fedora:44
           - system: Fedora 45 x86_64
             runner: ubuntu-26.04
-            container: fedora:45
+            container: quay.io/fedora/fedora:45
           - system: Fedora 44 aarch64
             runner: ubuntu-26.04-arm
-            container: fedora:44
+            container: quay.io/fedora/fedora:44
           - system: Fedora 45 aarch64
             runner: ubuntu-26.04-arm
-            container: fedora:45
+            container: quay.io/fedora/fedora:45
           # GitHub has no Windows 10 or Windows 11 computers for x64. This is
           # thus not a test on the target systems themselves. Windows Server 2022
           # is older than Windows 11, so it helps to find problems on Windows 10.
