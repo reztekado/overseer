@@ -1,4 +1,4 @@
-<!-- en: 206fbc10ed72382d -->
+<!-- en: 0cf1e26fb96e4365 -->
 # Branches e lançamentos
 
 Esta página contém as regras para os branches. Ainda não há um lançamento do overseer. Os passos para publicar os arquivos virão com o primeiro lançamento.
@@ -10,7 +10,7 @@ Esta página contém as regras para os branches. Ainda não há um lançamento d
 - Dê ao branch um nome que mostre o assunto, por exemplo `sound-card-interface`. Um branch criado por uma ferramenta automática pode ter outro nome, mas o pull request dele deve ter um título claro.
 - Apague o branch depois do merge, ou quando fechar o pull request dele. O GitHub guarda o pull request e os commits, e o botão "Restore branch" traz o branch de volta.
 
-O GitHub pode apagar cada branch automaticamente depois de um merge. O dono do projeto configura isso uma vez, no site do GitHub: abra o repositório, selecione "Settings", vá até "Pull Requests" na página "General" e selecione "Automatically delete head branches". Essa configuração não apaga o branch de um pull request fechado sem merge.
+A configuração "Automatically delete head branches" do repositório está ativa, por isso o GitHub apaga o branch depois do merge. Ela não apaga o branch de um pull request fechado sem merge.
 
 ## Os dois branches permanentes
 
@@ -37,14 +37,27 @@ Não altere o código diretamente em `release`. Corrija o erro primeiro em `main
 
 Os arquivos publicados devem ser os mesmos que passaram nos testes da execução em `release`. Não os compile de novo para a publicação.
 
-## Proteja o branch release
+## Proteja os branches permanentes
 
-Estas configurações evitam uma alteração acidental. O dono do projeto faz isso uma vez, no site do GitHub:
+Cada branch permanente tem um conjunto de regras no site do GitHub, em "Settings", "Rulesets". O dono do projeto o cria uma vez:
 
-1. Abra o repositório e selecione "Settings", "Rulesets", "New ruleset", "New branch ruleset".
-2. Dê o nome `release` e defina o "enforcement status" como "Active".
-3. Em "Target branches", adicione um alvo com o padrão `release`.
-4. Mantenha "Restrict deletions" e "Block force pushes" selecionados.
-5. Selecione "Require a pull request before merging" e permita somente o tipo de merge "Merge". Mantenha o número de aprovações em 0, porque o dono não pode aprovar o próprio pull request.
-6. Selecione "Require status checks to pass" e adicione todas as verificações do workflow. Não selecione "Require branches to be up to date before merging", porque essa opção pede o merge de `release` em `main`.
-7. Selecione "Create".
+| Configuração | `main` | `release` |
+|---|---|---|
+| Enforcement status | Active | Active |
+| Branch de destino | `main` | `release` |
+| Restrict deletions | Sim | Sim |
+| Block force pushes | Sim | Sim |
+| Require a pull request before merging | Sim, com 0 aprovações | Sim, com 0 aprovações |
+| Tipo de merge permitido | Squash | Merge |
+| Require status checks to pass | `All checks` | `All checks` |
+| Require branches to be up to date before merging | Não | Não |
+
+- O número de aprovações é 0, porque o dono não pode aprovar o próprio pull request.
+- `All checks` é um job do workflow que espera todos os outros jobs. Ele passa somente se todos passarem. Assim, as regras continuam corretas quando a lista de versões do Fedora ou do Windows muda.
+- Para `release`, a opção "up to date" pede o merge de `release` em `main`, por isso deve ficar desativada. Para `main`, a execução depois de cada merge encontra duas alterações que não funcionam juntas.
+
+## Auto-merge
+
+Com o auto-merge, o GitHub faz o merge de um pull request quando `All checks` passa. Use-o somente para um pull request para `main`, e somente depois que as regras de `main` estiverem ativas. Sem essas regras, o GitHub não espera as verificações.
+
+Depois de ativar o auto-merge em um pull request, não envie mais nada para o branch dele, a não ser que uma verificação falhe. Não use o auto-merge para `release`.

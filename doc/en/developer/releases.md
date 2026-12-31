@@ -9,7 +9,7 @@ This page gives the rules for the branches. There is no release of overseer yet.
 - Give the branch a name that shows its subject, for example `sound-card-interface`. A branch that an automatic tool makes can have a different name, but its pull request must have a clear title.
 - Delete the branch after the merge, or when you close its pull request. GitHub keeps the pull request and its commits, and the button "Restore branch" brings the branch back.
 
-GitHub can delete each branch automatically after a merge. The project owner sets this one time, on the GitHub website: open the repository, select "Settings", go to "Pull Requests" on the "General" page, and select "Automatically delete head branches". This setting does not delete the branch of a pull request that you close without a merge.
+The setting "Automatically delete head branches" of the repository is on, so GitHub deletes the branch after a merge. It does not delete the branch of a pull request that you close without a merge.
 
 ## The two permanent branches
 
@@ -36,14 +36,27 @@ Do not change the code directly in `release`. Correct the error in `main` first,
 
 The files that you publish must be the same files that passed the tests in the run on `release`. Do not compile them again for the publication.
 
-## Protect the release branch
+## Protect the permanent branches
 
-These settings prevent an accidental change. The project owner sets them one time, on the GitHub website:
+Each permanent branch has a ruleset on the GitHub website, in "Settings", "Rulesets". The project owner makes it one time:
 
-1. Open the repository, and select "Settings", "Rulesets", "New ruleset", "New branch ruleset".
-2. Give the name `release`, and set the enforcement status to "Active".
-3. In "Target branches", add a target with the pattern `release`.
-4. Keep "Restrict deletions" and "Block force pushes" selected.
-5. Select "Require a pull request before merging", and permit only the merge type "Merge". Keep the number of approvals at 0, because the owner cannot approve their own pull request.
-6. Select "Require status checks to pass", and add all the checks of the workflow. Do not select "Require branches to be up to date before merging", because it asks you to merge `release` into `main`.
-7. Select "Create".
+| Setting | `main` | `release` |
+|---|---|---|
+| Enforcement status | Active | Active |
+| Target branch | `main` | `release` |
+| Restrict deletions | Yes | Yes |
+| Block force pushes | Yes | Yes |
+| Require a pull request before merging | Yes, with 0 approvals | Yes, with 0 approvals |
+| Permitted merge type | Squash | Merge |
+| Require status checks to pass | `All checks` | `All checks` |
+| Require branches to be up to date before merging | No | No |
+
+- The number of approvals is 0, because the owner cannot approve their own pull request.
+- `All checks` is one job of the workflow that waits for all the other jobs. It passes only if they pass. Thus the ruleset stays correct when the list of Fedora or Windows versions changes.
+- For `release`, the option "up to date" asks you to merge `release` into `main`, so it must stay off. For `main`, the run after each merge finds two changes that do not operate together.
+
+## Auto-merge
+
+With auto-merge, GitHub merges a pull request when `All checks` passes. Use it only for a pull request to `main`, and only after the ruleset of `main` is active. Without that ruleset, GitHub does not wait for the checks.
+
+After you enable auto-merge on a pull request, push nothing more to its branch, unless a check fails. Do not use auto-merge for `release`.

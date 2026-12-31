@@ -213,3 +213,29 @@ jobs:
             ~/.cargo/registry/cache
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The rules of the main and release branches require only this check. Thus
+  # these rules stay the same when the list of systems above changes.
+  all:
+    name: All checks
+    needs: [rules, changes, test]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Make sure that each check passed
+        env:
+          RULES: ${{ needs.rules.result }}
+          CHANGES: ${{ needs.changes.result }}
+          TEST: ${{ needs.test.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          echo "rules: $RULES, changes: $CHANGES, test: $TEST, code: $CODE"
+          [ "$RULES" = success ]
+          [ "$CHANGES" = success ]
+          # GitHub skips the tests only for a change of documents.
+          if [ "$CODE" = false ]; then
+            [ "$TEST" = skipped ]
+          else
+            [ "$TEST" = success ]
+          fi
