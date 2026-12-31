@@ -1,6 +1,6 @@
 # overseer logo
 
-All rights reserved. Use by others is not permitted. Read [LICENSE.md](LICENSE.md).
+All rights reserved. Use by others is not permitted. Read [the license notice](../LICENSE.md).
 
 Always write the name in lowercase: overseer.
 
