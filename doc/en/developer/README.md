@@ -43,6 +43,7 @@ You can also do one check at a time:
 | `cargo xtask test` | Does the tests |
 | `cargo xtask test-pipewire` | Tests the PipeWire connection on Linux. Refer to [Sound cards](sound-cards.md). It is not a part of `cargo xtask check` |
 | `cargo xtask test-jack` | Tests the JACK connection in the same way |
+| `cargo xtask test-alsa` | Tests the ALSA connection in the same way |
 | `cargo xtask docs` | Compares the English and the Portuguese documents |
 | `cargo xtask crates` | Checks the crates, their licences and known security problems |
 

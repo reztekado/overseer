@@ -10,6 +10,7 @@ publish.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 jack.workspace = true
+overseer-alsa-sys.workspace = true
 overseer-jack-sys.workspace = true
 overseer-pipewire-sys.workspace = true
 

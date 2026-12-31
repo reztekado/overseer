@@ -11,7 +11,7 @@ The crate `overseer-sound` gives the samples of a sound card to the measurements
 | JACK on Fedora | Ready. Tested with a virtual sound card. Not tested with a real one |
 | WASAPI on Windows, exclusive and shared mode | Ready. Tested with Wine and a virtual device. Not tested on Windows with a real card |
 | ASIO on Windows | Not started |
-| ALSA on Fedora, recording only | Not started |
+| ALSA on Fedora, recording only | Ready. Tested with a virtual device. Not tested with a real card |
 
 The crate has only inputs now. Outputs, for listening, come later.
 
@@ -116,6 +116,23 @@ Two Windows settings can prevent the recording, and the error message names them
 
 The recording of the audio that other programs play (loopback) is not there yet.
 
+## ALSA
+
+ALSA is for a computer without a sound server, for example a Raspberry Pi without a desktop. This connection is small, and new functions go into the PipeWire connection.
+
+`overseer-alsa-sys` contains the ALSA functions that overseer needs. It opens the library at the first use, so the program also starts on a computer without ALSA.
+
+- The address contains the name of the card and the number of the device, for example `audio:alsa:CODEC,0`.
+- overseer uses only the direct device `hw:`, which has no conversions. The path is always `Direct`.
+- overseer selects the format of the device with the most bits. Many cards have 24 bits, and the driver puts them in the high part of 32 bits. overseer then gives the 24 bits.
+- If the device does not have the rate of the request, overseer gives an error.
+- If a different program uses the device, overseer gives an error. PipeWire closes a card approximately 5 seconds after its last use.
+- The level control of the card can change the level, also on this path. overseer does not read it or change it.
+
+A thread of overseer looks for new samples each 10 ms. The driver keeps the samples of approximately 200 ms. If the thread is later than this, samples are lost. ALSA does not tell the number, so the size of the gap is not known.
+
+If the card is not there any more, the stream ends with `Removed`.
+
 ## Rules for the thread of the sound system
 
 This thread has a strict time limit. In it, do not:
@@ -144,6 +161,8 @@ This thread has a strict time limit. In it, do not:
 `cargo xtask test-pipewire` tests the PipeWire connection. It starts a PipeWire service of its own with a virtual device, so it does not change the sound of the computer. It compares each sample at 48 kHz and 192 kHz, and it changes the volume, changes the rate and removes the device. On Fedora, it needs the packages `pipewire`, `pipewire-utils` and `wireplumber`.
 
 `cargo xtask test-jack` tests the JACK connection in the same way. It starts a JACK server with a virtual sound card at 48 kHz and 192 kHz, and then the JACK interface of PipeWire. A program in the test supplies known samples, and also makes losses and changes the connections. On Fedora, it also needs the packages `jack-audio-connection-kit` and `pipewire-jack-audio-connection-kit-libs`.
+
+`cargo xtask test-alsa` tests the ALSA connection. The ALSA library reads a file with known samples, and the test compares each of them at 48 kHz and 192 kHz in four formats. This virtual device cannot lose samples and cannot be removed. Thus a simulated card in the usual tests does that. The list of the cards also needs a real card. On Fedora, the test needs the package `alsa-lib`.
 
 There is no automatic test of WASAPI with samples, because GitHub has only Windows computers without a sound device. The tests there only make sure that the Windows functions answer. To test the samples without Windows, we used the Windows version of the test in Wine, with a virtual device of PulseAudio. Wine is not Windows, so this does not replace a test on Windows 10 and 11.
 

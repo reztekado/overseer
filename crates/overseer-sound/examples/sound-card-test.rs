@@ -7,6 +7,8 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
+use overseer_sound::alsa::Alsa;
+#[cfg(target_os = "linux")]
 use overseer_sound::jack::Jack;
 #[cfg(target_os = "linux")]
 use overseer_sound::pipewire::PipeWire;
@@ -28,7 +30,7 @@ On Windows, the test uses exclusive mode. The word shared selects shared mode.";
 
 /// The sound systems of this computer.
 #[cfg(target_os = "linux")]
-const SYSTEMS: [System; 2] = [System::PipeWire, System::Jack];
+const SYSTEMS: [System; 3] = [System::PipeWire, System::Jack, System::Alsa];
 #[cfg(windows)]
 const SYSTEMS: [System; 1] = [System::Wasapi];
 
@@ -96,6 +98,7 @@ fn open_system(system: System, _: bool) -> Result<Box<dyn SoundSystem>, Error> {
     match system {
         System::PipeWire => Ok(Box::new(PipeWire::new()?)),
         System::Jack => Ok(Box::new(Jack::new()?)),
+        System::Alsa => Ok(Box::new(Alsa::new()?)),
         system => Err(unknown(system)),
     }
 }
