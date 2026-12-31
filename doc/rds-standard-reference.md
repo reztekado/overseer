@@ -21,8 +21,8 @@ References have the form **P2 7.5.1**: part 2, clause 7.5.1. **T** is a table an
 
 - Parts 7 and 8 do not exist. The RDS Forum confirms this list.
 - The series replaces IEC 62106:2015. The source also contains part 6:2018, which part 6:2023 replaces.
-- We found no newer edition of parts 1, 2, 4 and 6 on 2026-12-31. We did not open the status pages of parts 3, 5, 9 and 10.
-- The RDS Forum has a draft that puts all parts together (R22/039\_1). It is not public.
+- We examined the IEC page of each part on 2026-12-31. No page shows a newer edition. The section “Edition check” gives the full list.
+- The RDS Forum sent an updated draft of the full standard to IEC (R22/039\_1). The file has a password and is not a published edition.
 - The Traffic Message Channel (TMC) messages are in ISO 14819, which we do not have.
 
 ## Limits to measure
@@ -48,7 +48,9 @@ These are the values that a transmitter measurement can compare with a limit.
 | TA start burst | Up to eight 14B groups, four minimum, 4/s or more | Required | P2 7.6.3 |
 | TMC load | 25 % of the groups maximum | Recommended | P2 8 |
 
-**The 1.0 to 7.5 kHz limit in Desvio75 is not a transmitter limit.** It is the range that a decoder must accept in ITU-R BS.643. IEC recommends 1.5 kHz or more. ITU-R recommends a nominal ±2 kHz and accepts values down to ±1.2 kHz in practice.
+**The 1.0 to 7.5 kHz range in Desvio75 comes from ITU-R BS.643-4, not from IEC 62106.** Annex 1 (1.3) gives it as the range that a decoder must accept. Annex 2 (2) also calls it the specified range at the transmitter, with 1 kHz as the minimum. IEC 62106-1 recommends 1.5 kHz or more, and 2 kHz is best. ITU-R recommends a nominal ±2 kHz for each subcarrier, and says that ±1.2 kHz is used in practice for stream 0.
+
+Our recommendation for overseer: show less than 1.5 kHz as a warning (IEC), and less than 1.0 kHz or more than 7.5 kHz as out of the ITU-R range.
 
 ## Brazil: Anatel rules (information only)
 
@@ -84,7 +86,7 @@ Ato 8104 of 10 June 2022, Anexo III, is the Brazilian RDS rule. It has been in f
 
 **Codes for Brazil:** the PI country nibble is B, C, D or 3 and the ECC is A2 (P4 T2). The Anatel text does not give an ECC.
 
-**Not confirmed:** the Apêndice of Ato 8104 (PI and Portuguese PTY tables) was not in the text that we could read. The Brazilian PTY names in this document and the Anatel PI structure are from Ato 4174/2021, which Ato 8104 revoked. Anatel also prepares a revision, without a known date. That information is from our plan notes, and we did not check it again.
+**Not confirmed:** the Apêndice of Ato 8104 (PI and Portuguese PTY tables) was not in the text that we could read. Anatel [prepares a revision of Ato 8104](https://tudoradio.com/noticias/ver/35260-anatel-prepara-revisao-do-ato-8104-com-avancos-no-rds-e-preve-discussoes-sobre-radio-30) that includes RDS. The article of August 2026 gives no date for it.
 
 ## Radio layer (part 1)
 
@@ -391,7 +393,7 @@ The tables are examples and not limits. The values are groups each minute on str
 
 The time to send a 64-character text two times is approximately 5 s at 402, 10 s at 192 and 15 s at 128 groups each minute. Emergency warnings can use up to 75 % of the capacity.
 
-ITU-R BS.643 gives these rates for each second: PI, PTY and TP 11.4; PS 1; AF 4; TA 4; RT 0.2; EON up to 2.
+ITU-R BS.643-4 (T3) gives these rates for each second: PI, PTY and TP 11.4; PS 1; AF 4; TA 4; DI 1; M/S 4; RT 0.2; EON up to 2. Two 0A groups each second are the minimum for PS and AF. IEC 62106-2 no longer uses M/S, and only the PTYI bit of DI.
 
 ## RDS2: type C groups and file transfer (part 2)
 
@@ -622,44 +624,44 @@ All characters of Portuguese are in this set.
 
 ## Programme types (P4 T7 and TA.15, P9 TB.1)
 
-The display names in English are the recommended 8 and 16 characters. The Brazilian names are from Ato 4174/2021, which is revoked. Confirm them against Ato 8104.
+The English names are the recommended displays of 8 and 16 characters. The Portuguese names are the terms in P4 TA.15, which is European Portuguese.
 
-| PTY | RDS, 8 characters | RDS, 16 characters | Brazil (Anatel) | RBDS |
+| PTY | RDS, 8 characters | RDS, 16 characters | Portuguese (IEC) | RBDS |
 | --- | --- | --- | --- | --- |
-| 0 | (blank) | (blank) | Programação Indefinida | (blank) |
+| 0 | (blank) | (blank) | Não definido | (blank) |
 | 1 | News | News | Notícias | News |
-| 2 | Affairs | Current affairs | Atualidades | Information |
+| 2 | Affairs | Current affairs | Actualidade | Information |
 | 3 | Info | Information | Informação | Sports |
-| 4 | Sport | Sport | Esportes | Talk |
+| 4 | Sport | Sport | Desporto | Talk |
 | 5 | Educate | Education | Educação | Rock |
-| 6 | Drama | Drama | Novela | Classic Rock |
+| 6 | Drama | Drama | Teatro Radiofónico | Classic Rock |
 | 7 | Culture | Cultures | Cultura | Adult Hits |
 | 8 | Science | Science | Ciência | Soft Rock |
-| 9 | Varied | Varied speech | Variedades | Top 40 |
-| 10 | Pop M | Pop music | Música Popular | Country |
-| 11 | Rock M | Rock music | Rock | Oldies |
-| 12 | Easy M | Easy listening | Canção | Soft |
-| 13 | Light M | Light classics m | Música Clássica Suave | Nostalgia |
+| 9 | Varied | Varied speech | Variado | Top 40 |
+| 10 | Pop M | Pop music | Música Pop | Country |
+| 11 | Rock M | Rock music | Música Rock | Oldies |
+| 12 | Easy M | Easy listening | Música Ligeira | Soft |
+| 13 | Light M | Light classics m | Clássica Ligeira | Nostalgia |
 | 14 | Classics | Serious classics | Música Clássica | Jazz |
 | 15 | Other M | Other music | Outras Músicas | Classical |
 | 16 | Weather | Weather & metr | Meteorologia | Rhythm and Blues |
 | 17 | Finance | Finance | Economia | Soft R & B |
-| 18 | Children | Children’s progs | Programação Infantil | Foreign Language |
-| 19 | Social | Social affairs | Acontecimento Social | Religious Music |
+| 18 | Children | Children’s progs | Programa Infantil | Foreign Language |
+| 19 | Social | Social affairs | Acontec Sociais | Religious Music |
 | 20 | Religion | Religion | Religião | Religious Talk |
-| 21 | Phone in | Phone in | Telefonemas dos Ouvintes | Personality |
-| 22 | Travel | Travel & touring | Viagem | Public |
+| 21 | Phone in | Phone in | Telefonemas dos ouvintes | Personality |
+| 22 | Travel | Travel & touring | Viagens | Public |
 | 23 | Leisure | Leisure & hobby | Lazer | College |
-| 24 | Jazz | Jazz music | Jazz | Hablar Espanol |
+| 24 | Jazz | Jazz music | Música de Jazz | Hablar Espanol |
 | 25 | Country | Country music | Música Country | Musica Espanol |
 | 26 | Nation M | National music | Música Nacional | Hip-Hop |
 | 27 | Oldies | Oldies music | Música Antiga | Not assigned |
-| 28 | Folk M | Folk music | Música Folclórica | Not assigned |
+| 28 | Folk M | Folk music | Música Folk | Not assigned |
 | 29 | Document | Documentary | Documentário | Weather |
 | 30 | TEST | Alarm test | Teste de Alarme | Emergency Test |
 | 31 | Alarm ! | Alarm – Alarm ! | Alarme | ALERT! ALERT! |
 
-Part 4 Annex A also has 8 and 16 character names in European Portuguese and in other languages. Do not use codes 30 and 31 for a search.
+Part 4 Annex A also has names of 8 and 16 characters in Portuguese and in other languages. Do not use codes 30 and 31 for a search.
 
 ## Receiver profiles (part 5)
 
@@ -825,10 +827,29 @@ We found these items when we compared the parts and calculated the examples. The
 | P10 A.2.8 | The second RT example says “add, 8 times”, but its byte means “flush, 2 times” | Use the bit table |
 | P10 A.5.2 | The text of the MEC 22 example says input 4, but its byte means entry 2 | Use the bit table |
 
+## Edition check
+
+Project rule: always use the latest edition. We did this check on 2026-12-31. IEC pages do not show a status word. Thus, “no newer edition” means that the page of the document shows none.
+
+| Document | Latest edition | Result |
+| --- | --- | --- |
+| IEC 62106-1 | 2018, ed. 1 | No newer edition |
+| [IEC 62106-2](https://webstore.iec.ch/en/publication/66725) | 2021, ed. 2 | No newer edition |
+| [IEC 62106-3](https://webstore.iec.ch/en/publication/60310) | 2018, ed. 1 | No newer edition |
+| IEC 62106-4 | 2018, ed. 1 | No newer edition |
+| [IEC 62106-5](https://webstore.iec.ch/publication/60313) | 2018, ed. 1 | No newer edition |
+| [IEC 62106-6](https://webstore.iec.ch/en/publication/77593) | 2023, ed. 2 | No newer edition |
+| [IEC 62106-9](https://webstore.iec.ch/en/publication/66425) | 2021, ed. 1 | No newer edition |
+| [IEC 62106-10](https://webstore.iec.ch/publication/66426) | 2021, ed. 1 | No newer edition |
+| [ITU-R BS.643](https://www.itu.int/rec/R-REC-BS.643/en) | BS.643-4, 12/2022 | In force |
+| [IEC 62634](https://webstore.iec.ch/publication/22023) | 2015, ed. 2 | No newer edition; we do not have it |
+| [ISO 14819-1](https://www.iso.org/standard/76781.html) | 2021, ed. 3 | Confirmed in 2026; we do not have it |
+| [ISO 14819-2](https://www.iso.org/standard/76782.html) | 2021, ed. 3, with Amendment 1:2026 | Confirmed in 2026; we do not have it |
+| Anatel Ato 8104 | 2022, changed by [Ato 17277/2023](https://informacoes.anatel.gov.br/legislacao/atos-de-requisitos-tecnicos-de-gestao-do-espectro/2023/1907-ato-17277) | The change is only about fees. We found no replacement, but we cannot confirm that there are no other changes |
+
 ## Sources
 
 - IEC 62106 parts 1 to 6, 9 and 10: [RDS-Spec repository](https://github.com/Anthony96922/RDS-Spec). The repository shows a public domain licence, but the PDF files have an IEC copyright.
-- [RDS Forum, RDS specification page](https://rds.org.uk/2010/RDS-Specification.htm): list of parts and the draft.
-- [ITU-R BS.643-3](https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.643-3-201105-S!!PDF-E.pdf) and [BS.643-4, in Spanish](https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.643-4-202212-I!!PDF-S.pdf): levels, decoder range and rates.
+- [RDS Forum, RDS specification page](https://www.rds.org.uk/pages/rds-specification.html): list of parts and the draft.
+- [ITU-R BS.643-4 (12/2022)](https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.643-4-202212-I!!PDF-E.pdf): levels, decoder range and rates. ITU has the copyright.
 - [Anatel Ato 8104/2022](https://informacoes.anatel.gov.br/legislacao/atos-de-requisitos-tecnicos-de-gestao-do-espectro/2022/1687-ato-8104): the Brazilian rule.
-- [Anatel Ato 4174/2021, revoked](https://www2.camara.leg.br/comunicacao/rede-legislativa-radio-tv/arquivos/legislacao-arquivos/atos-anatel/ato-no-4-174-2021-anatel): Brazilian PTY names.
