@@ -4,12 +4,15 @@
 # The Linux target of overseer is Fedora. GitHub has no Fedora computers, so
 # the Linux checks operate in the container images of the Fedora project. Ubuntu is
 # only the host of these containers.
+#
+# The releases come from the "release" branch. A run on that branch never reads
+# or writes a cache, does all the checks, and also makes the final program.
 name: Check
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, release]
 
 permissions:
   contents: read
@@ -26,6 +29,8 @@ env:
   CARGO_TERM_COLOR: always
   # The cache contains only crates from other persons, so this data has no use.
   CARGO_INCREMENTAL: 0
+  # The branch that a proposed change goes to, or the branch of the run.
+  TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
 
 jobs:
   rules:
@@ -60,7 +65,14 @@ jobs:
           tar --extract --gzip --file "$name.tar.gz"
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - run: cargo xtask format
-      - run: cargo xtask docs
+      # For a release, a Portuguese page that is not current is an error.
+      - name: Compare the documents in the two languages
+        run: |
+          if [ "$TARGET_BRANCH" = release ]; then
+            cargo xtask docs --strict
+          else
+            cargo xtask docs
+          fi
       - run: cargo xtask crates
 
   changes:
@@ -86,13 +98,14 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      # A change of documents only does not compile the program.
+      # A change of documents only does not compile the program. A change for the
+      # release branch always gets all the checks.
       - id: find
         env:
           EVENT: ${{ github.event_name }}
         run: |
           code=true
-          if [ "$EVENT" = pull_request ]; then
+          if [ "$EVENT" = pull_request ] && [ "$TARGET_BRANCH" != release ]; then
             files=$(git diff --name-only HEAD^1 HEAD -- . ':(exclude)doc' ':(exclude,glob)**/*.md')
             echo "Changed files that are not documents:"
             echo "${files:-none}"
@@ -151,6 +164,7 @@ jobs:
         run: rustup toolchain install
       - name: Find the versions of the compilers
         id: tools
+        if: github.ref != 'refs/heads/release'
         env:
           CONTAINER: ${{ matrix.container }}
         run: |
@@ -167,6 +181,7 @@ jobs:
       # restore-keys, because these can bring back the files of an old key.
       - name: Get the compiled crates from the cache
         id: cache
+        if: github.ref != 'refs/heads/release'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -179,13 +194,16 @@ jobs:
       - run: cargo xtask test
       - name: Start the program
         run: cargo run --locked
+      - name: Make and start the final program
+        if: github.ref == 'refs/heads/release'
+        run: cargo run --release --locked
       # Cargo compares the times of the source files. In a new copy of the
       # repository, a changed file can be older than the cache, and Cargo then
       # uses the old result. Thus the cache must not contain our own crates.
       - name: Remove our own crates before the save
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
-      # Only the main branch writes the cache, so that proposed changes do not fill it.
+      # Only the main branch writes the cache. The proposed changes read it.
       - name: Save the compiled crates in the cache
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -195,3 +213,29 @@ jobs:
             ~/.cargo/registry/cache
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The rules of the main and release branches require only this check. Thus
+  # these rules stay the same when the list of systems above changes.
+  all:
+    name: All checks
+    needs: [rules, changes, test]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Make sure that each check passed
+        env:
+          RULES: ${{ needs.rules.result }}
+          CHANGES: ${{ needs.changes.result }}
+          TEST: ${{ needs.test.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          echo "rules: $RULES, changes: $CHANGES, test: $TEST, code: $CODE"
+          [ "$RULES" = success ]
+          [ "$CHANGES" = success ]
+          # GitHub skips the tests only for a change of documents.
+          if [ "$CODE" = false ]; then
+            [ "$TEST" = skipped ]
+          else
+            [ "$TEST" = success ]
+          fi
