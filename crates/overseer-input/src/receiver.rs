@@ -14,6 +14,7 @@
 //! - **No hidden loss.** If samples are missing, the next block tells how many.
 //!   See [`Gap`].
 
+mod clock;
 mod queue;
 mod recorded;
 mod rtlsdr;

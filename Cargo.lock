@@ -45,6 +45,10 @@ version = "0.0.0"
 [[package]]
 name = "overseer-dsp"
 version = "0.0.0"
+dependencies = [
+ "overseer-cpu",
+ "overseer-sim",
+]
 
 [[package]]
 name = "overseer-fm"
@@ -54,6 +58,7 @@ version = "0.0.0"
 name = "overseer-input"
 version = "0.0.0"
 dependencies = [
+ "overseer-dsp",
  "overseer-sim",
  "rtlsdr-sys",
 ]

@@ -1,4 +1,4 @@
-<!-- en: 2dcdb7e68af0d572 -->
+<!-- en: ea692a1a63b8b6c5 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -94,6 +94,14 @@ cargo run --release -p overseer-input --example rtlsdr_test -- 104.5
 ```
 
 No Windows, o dongle deve ter o driver USB WinUSB. Cada usuário instala esse driver com a ferramenta Zadig.
+
+O primeiro estágio do receptor FM é o `overseer_dsp::decimate`. Ele seleciona a estação e divide a taxa de amostragem por 5. O `overseer_dsp::converter` mede o nível e a sobrecarga do conversor de 8 bits. Depois de uma lacuna, chame `restart` antes de processar o próximo bloco.
+
+## Código rápido
+
+1. Escreva primeiro uma versão de referência simples e correta para os testes.
+2. Para usar as melhores instruções do processador, implemente o `overseer_cpu::Kernel` e inicie-o com `Instructions::best()`. Escreva `#[inline(always)]` antes de `run` e antes das funções que ela chama nos seus laços.
+3. Compare em um teste os resultados de todas as `Instructions::available()`. Eles devem ser iguais em cada bit.
 
 ## Bibliotecas C
 

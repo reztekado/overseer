@@ -16,6 +16,7 @@ simulated = ["rtlsdr-sys/simulated"]
 rtlsdr-sys = { path = "../rtlsdr-sys" }
 
 [dev-dependencies]
+overseer-dsp = { path = "../overseer-dsp" }
 overseer-sim = { path = "../overseer-sim" }
 
 [lints]

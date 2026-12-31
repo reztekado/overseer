@@ -9,6 +9,8 @@
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use overseer_dsp::converter::Converter;
+use overseer_dsp::decimate::{DIVISOR, Decimator, Position};
 use overseer_input::receiver::{
     CrystalError, Gap, Receiver, RtlSdrReceiver, Samples, Wanted, queue,
 };
@@ -87,7 +89,15 @@ fn test(station_hz: f64, gain_db: f64, seconds: f64) -> Result<bool, Box<dyn std
 
     let (writer, reader) = queue(75, RtlSdrReceiver::BLOCK_BYTES, 1);
     receiver.start(writer)?;
-    let mut counts = [0_u64; 256];
+    // The centre is above the station.
+    let mut stage = Decimator::new(Position::Below, |f| {
+        RtlSdrReceiver::filter_response(f * settings.sample_rate)
+    });
+    let mut converter = Converter::default();
+    let mut stage_output = Vec::with_capacity(RtlSdrReceiver::BLOCK_BYTES / 10 + 1);
+    let mut stage_time = Duration::ZERO;
+    let mut last: Option<[f64; 2]> = None;
+    let (mut phase, mut steps, mut power) = (0.0, 0_u64, 0.0);
     let (mut samples, mut gaps, mut lost, mut unknown) = (0_u64, 0_u64, 0_u64, 0_u64);
     let (mut first_block, mut last_time) = (None, Instant::now());
     let end = loop {
@@ -101,8 +111,23 @@ fn test(station_hz: f64, gain_db: f64, seconds: f64) -> Result<bool, Box<dyn std
                     block.first_sample + block.samples().len() as u64,
                 ));
                 if let Samples::U8(bytes) = block.samples() {
-                    for &byte in bytes {
-                        counts[usize::from(byte)] += 1;
+                    if block.gap_before != Gap::None {
+                        stage.restart(block.first_sample);
+                        last = None;
+                    }
+                    let start = Instant::now();
+                    converter.add(bytes);
+                    stage_output.clear();
+                    stage.process(bytes, &mut stage_output);
+                    stage_time += start.elapsed();
+                    // The mean of the phase steps is the frequency of the carrier.
+                    for sample in &stage_output {
+                        let [i, q] = sample.map(|x| f64::from(x) * stage.scale());
+                        power += i * i + q * q;
+                        if let Some([a, b]) = last.replace([i, q]) {
+                            phase += (q * a - i * b).atan2(i * a + q * b);
+                            steps += 1;
+                        }
                     }
                 }
                 samples = block.first_sample + block.samples().len() as u64 - before;
@@ -135,21 +160,28 @@ fn test(station_hz: f64, gain_db: f64, seconds: f64) -> Result<bool, Box<dyn std
             samples as f64 / time
         );
     }
-    let total: u64 = counts.iter().sum();
-    let sum = |function: &dyn Fn(f64) -> f64| {
-        let values = counts.iter().enumerate();
-        values
-            .map(|(x, &n)| function(x as f64 - 127.5) * n as f64)
-            .sum::<f64>()
-            / total as f64
-    };
-    let limits = (counts[0] + counts[255]) as f64 / total as f64;
+    let rate = settings.sample_rate / DIVISOR as f64;
+    let carrier = phase / steps as f64 / std::f64::consts::TAU * rate;
     println!(
-        "Level of all signals: {:.1} dB below the maximum",
-        -10.0 * (2.0 * sum(&|x| x * x) / (127.5 * 127.5)).log10()
+        "Carrier: {:.0} Hz, {:+.0} Hz from the station frequency (no crystal correction)",
+        settings.centre_hz - settings.sample_rate / 4.0 + carrier,
+        settings.centre_hz - settings.sample_rate / 4.0 + carrier - station_hz
     );
-    println!("Constant value: {:.2} steps", sum(&|x| x));
-    println!("Values at the limits: {:.4} %", limits * 100.0);
+    println!(
+        "Level of the station: {:.1} dB, of all signals: {:.1} dB (0 dB is the maximum)",
+        10.0 * (power / steps as f64).log10(),
+        converter.level_db()
+    );
+    let [i, q] = converter.constant();
+    println!("Constant value: {i:.2} and {q:.2} steps");
+    println!(
+        "Values at the limits: {:.4} %",
+        converter.limited_part() * 100.0
+    );
+    println!(
+        "First FM stage: {:.1} ms for 1 s of radio",
+        stage_time.as_secs_f64() * 1000.0 / (converter.values as f64 / 2.0 / settings.sample_rate)
+    );
     println!("Gaps: {gaps}, lost samples: {lost}, gaps with an unknown length: {unknown}");
     if let Some(end) = end {
         println!("The reception stopped too early: {:?}", end.reason);
