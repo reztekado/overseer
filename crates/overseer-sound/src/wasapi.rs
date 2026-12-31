@@ -21,16 +21,19 @@ use std::time::Duration;
 use ::wasapi as api;
 use api::WasapiError;
 
+use crate::playback::{OpenOutput, Player, playback};
 use crate::queue::{Reader, Writer, queue};
 use crate::stream::OpenDevice;
 use crate::{
-    Actual, Device, Encoding, End, Error, InputRequest, InputStream, Layout, PathState,
-    SoundSystem, System, find_device,
+    Actual, Device, Encoding, End, Error, InputRequest, InputStream, Layout, OutputRequest,
+    OutputStream, PathState, SoundOutput, SoundSystem, System, find_device,
 };
 
 /// The memory of Windows for the samples, in units of 100 ns. If our thread is
 /// late for a longer time, samples are lost.
 const BUFFER_100NS: i64 = 2_000_000;
+/// The same for listening.
+const OUTPUT_BUFFER_100NS: i64 = 1_000_000;
 /// The time between two looks at this memory. Some USB devices have problems if
 /// Windows must wake our thread.
 const LOOK_INTERVAL: Duration = Duration::from_millis(10);
@@ -72,7 +75,7 @@ impl SoundSystem for Wasapi {
 
     fn devices(&self) -> Result<Vec<Device>, Error> {
         start_com()?;
-        input_devices()?
+        list_devices(api::Direction::Capture)?
             .into_iter()
             .map(|device| describe(&device, self.mode))
             .collect()
@@ -115,17 +118,156 @@ impl SoundSystem for Wasapi {
     }
 }
 
+/// The output is always in shared mode, because listening must not stop the
+/// sound of other programs.
+impl SoundOutput for Wasapi {
+    fn outputs(&self) -> Result<Vec<Device>, Error> {
+        start_com()?;
+        list_devices(api::Direction::Render)?
+            .into_iter()
+            .map(|device| describe(&device, Mode::Shared))
+            .collect()
+    }
+
+    fn open_output(&self, request: &OutputRequest) -> Result<OutputStream, Error> {
+        let (sender, player) = playback(request)?;
+        let (result, receiver) = mpsc::sync_channel(1);
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = std::thread::Builder::new()
+            .name("overseer-output".to_owned())
+            .spawn({
+                let stop = Arc::clone(&stop);
+                let request = request.clone();
+                move || match Output::open(&request) {
+                    Ok(output) => {
+                        if result.send(Ok(())).is_ok() {
+                            output.play(player, &stop);
+                        }
+                    }
+                    Err(error) => {
+                        // The other side waits for this message.
+                        let _ = result.send(Err(error));
+                    }
+                }
+            })
+            .map_err(not_available)?;
+        let open = Open {
+            stop,
+            thread: Some(thread),
+            path: PathState::SystemMixer,
+        };
+        receiver
+            .recv()
+            .map_err(|_| not_available("the thread of the device stopped"))??;
+        Ok(OutputStream::new(System::Wasapi, sender, Box::new(open)))
+    }
+}
+
+impl OpenOutput for Open {}
+
+/// An open output in its own thread.
+struct Output {
+    client: api::AudioClient,
+    render: api::AudioRenderClient,
+    /// Reserved memory for one block.
+    bytes: Vec<u8>,
+    frame_bytes: usize,
+}
+
+impl Output {
+    fn open(request: &OutputRequest) -> Result<Self, Error> {
+        start_com()?;
+        let name = request.device.as_deref().unwrap_or("");
+        let error = |error| failed(name, error);
+        let device = if request.device.is_some() {
+            find(api::Direction::Render, name)?.0
+        } else {
+            api::DeviceEnumerator::new()
+                .and_then(|list| list.get_default_device(api::Direction::Render))
+                .map_err(error)?
+        };
+        let format = api::WaveFormat::new(
+            32,
+            32,
+            api::SampleType::Float,
+            request.rate_hz as usize,
+            usize::from(request.channels),
+            None,
+        );
+        let mode = api::StreamMode::PollingShared {
+            // Windows converts the rate and the number of channels.
+            autoconvert: true,
+            buffer_duration_hns: OUTPUT_BUFFER_100NS,
+        };
+        let mut client = device.get_iaudioclient().map_err(error)?;
+        client
+            .initialize_client(&format, api::Direction::Render, mode, None)
+            .map_err(error)?;
+        let render = client.get_audiorenderclient().map_err(error)?;
+        let frames = client.get_buffer_size().map_err(error)?;
+        let frame_bytes = format.get_blockalign() as usize;
+        Ok(Self {
+            client,
+            render,
+            bytes: vec![0; frames as usize * frame_bytes],
+            frame_bytes,
+        })
+    }
+
+    /// Plays until overseer stops, or until the device has an error. The end of
+    /// `player` tells it to the other side.
+    fn play(mut self, mut player: Player, stop: &AtomicBool) {
+        let mut started = false;
+        while !stop.load(Relaxed) {
+            if self.fill(&mut player).is_err() {
+                return;
+            }
+            if !started && self.client.start_stream().is_err() {
+                return;
+            }
+            started = true;
+            std::thread::sleep(LOOK_INTERVAL);
+        }
+        // The device closes, so an error has no effect.
+        let _ = self.client.stop_stream();
+    }
+
+    fn fill(&mut self, player: &mut Player) -> Result<(), WasapiError> {
+        let frames = self.client.get_available_space_in_frames()? as usize;
+        let size = (frames * self.frame_bytes).min(self.bytes.len());
+        let bytes = &mut self.bytes[..size];
+        player.fill(bytes);
+        self.render.write_to_device(bytes, None)
+    }
+}
+
 /// Starts the Windows functions for this thread. More than one call is correct.
 fn start_com() -> Result<(), Error> {
     windows_core::init_mta().map_err(not_available)
 }
 
-fn input_devices() -> Result<Vec<api::Device>, Error> {
+fn list_devices(direction: api::Direction) -> Result<Vec<api::Device>, Error> {
     let devices = api::DeviceEnumerator::new()
-        .and_then(|list| list.get_device_collection(api::Direction::Capture))
+        .and_then(|list| list.get_device_collection(direction))
         .map_err(|error| failed("", error))?;
     let devices: Result<Vec<_>, _> = devices.into_iter().collect();
     devices.map_err(|error| failed("", error))
+}
+
+/// Finds a device by its name or its longer name.
+fn find(direction: api::Direction, name: &str) -> Result<(api::Device, Device), Error> {
+    let list = list_devices(direction)?;
+    let known: Vec<_> = list
+        .iter()
+        .map(without_formats)
+        .collect::<Result<_, _>>()
+        .map_err(|error| failed("", error))?;
+    let found = find_device(&known, name)?;
+    list.into_iter()
+        .zip(&known)
+        .find(|(_, known)| known.full_name == found.full_name)
+        .map(|(device, known)| (device, known.clone()))
+        .ok_or_else(|| Error::DeviceNotFound(name.to_owned()))
 }
 
 fn describe(device: &api::Device, mode: Mode) -> Result<Device, Error> {
@@ -259,19 +401,7 @@ struct Input {
 impl Input {
     fn open(request: &InputRequest, mode: Mode) -> Result<(Self, Writer, Actual, Reader), Error> {
         start_com()?;
-        let list = input_devices()?;
-        let known: Vec<_> = list
-            .iter()
-            .map(without_formats)
-            .collect::<Result<_, _>>()
-            .map_err(|error| failed("", error))?;
-        let found = find_device(&known, &request.device)?;
-        let device = list
-            .iter()
-            .zip(&known)
-            .find(|(_, known)| known.full_name == found.full_name)
-            .map(|(device, _)| device)
-            .ok_or_else(|| Error::DeviceNotFound(request.device.clone()))?;
+        let (device, found) = &find(api::Direction::Capture, &request.device)?;
         if found.channels == 0 || request.channels > found.channels {
             return Err(Error::Channels {
                 requested: request.channels,

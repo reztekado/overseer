@@ -38,13 +38,35 @@ mod c {
         _private: [u8; 0],
     }
 
+    #[repr(C)]
+    pub struct Player {
+        _private: [u8; 0],
+    }
+
+    pub type FillFn = unsafe extern "C" fn(*mut c_void, *mut u8, usize);
     pub type DeviceFn = unsafe extern "C" fn(*mut c_void, *const Device);
     pub type ProcessFn = unsafe extern "C" fn(*mut c_void, *const Cycle, *const u8, usize);
     pub type EndFn = unsafe extern "C" fn(*mut c_void, c_int, i32);
 
     unsafe extern "C" {
         pub fn ovpw_load(file: *const c_char, message: *mut c_char) -> c_int;
-        pub fn ovpw_devices(found: DeviceFn, user: *mut c_void, message: *mut c_char) -> c_int;
+        pub fn ovpw_devices(
+            outputs: c_int,
+            found: DeviceFn,
+            user: *mut c_void,
+            message: *mut c_char,
+        ) -> c_int;
+        pub fn ovpw_play(
+            device: *const c_char,
+            rate: u32,
+            channels: u32,
+            fill: FillFn,
+            user: *mut c_void,
+            player: *mut *mut Player,
+            message: *mut c_char,
+        ) -> c_int;
+        pub fn ovpw_play_ended(player: *mut Player) -> c_int;
+        pub fn ovpw_play_close(player: *mut Player);
         pub fn ovpw_open(
             device: *const c_char,
             rate: u32,
@@ -72,7 +94,7 @@ pub enum Error {
     Channels,
 }
 
-/// An input device.
+/// A device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     /// The technical name, which stays the same.
@@ -172,12 +194,22 @@ impl Library {
 
     /// The input devices that are available now.
     pub fn devices(self) -> Result<Vec<Device>, Error> {
+        self.list(false)
+    }
+
+    /// The output devices that are available now.
+    pub fn outputs(self) -> Result<Vec<Device>, Error> {
+        self.list(true)
+    }
+
+    fn list(self, outputs: bool) -> Result<Vec<Device>, Error> {
         let mut devices: Vec<Device> = Vec::new();
         let mut message = Message::new();
         let user = (&raw mut devices).cast();
         // SAFETY: the library is open. `add_device` gets the pointer to the
         // list only during this call.
-        let result = unsafe { c::ovpw_devices(add_device, user, message.pointer()) };
+        let result =
+            unsafe { c::ovpw_devices(c_int::from(outputs), add_device, user, message.pointer()) };
         if result != c::OK {
             return Err(Error::NotAvailable(message.text()));
         }
@@ -228,6 +260,98 @@ impl Library {
             _ => Error::NotAvailable(message.text()),
         })
     }
+
+    /// Plays sound on a device, or on the usual device of the user.
+    ///
+    /// `channels` is 1 or 2. PipeWire can convert the rate and the level.
+    pub fn play<S: Source>(
+        self,
+        device: Option<&str>,
+        rate_hz: u32,
+        channels: u32,
+        source: S,
+    ) -> Result<Player<S>, Error> {
+        let name = device
+            .map(CString::new)
+            .transpose()
+            .map_err(|_| Error::NoDevice)?;
+        let mut message = Message::new();
+        let mut player = std::ptr::null_mut();
+        let source = Box::into_raw(Box::new(source));
+        // SAFETY: the library is open, and all the pointers are correct during
+        // the call. `source` stays in memory until `Player::drop`, or until the
+        // end of this function if there is an error.
+        let result = unsafe {
+            c::ovpw_play(
+                name.as_ref().map_or(std::ptr::null(), |name| name.as_ptr()),
+                rate_hz,
+                channels,
+                fill::<S>,
+                source.cast(),
+                &raw mut player,
+                message.pointer(),
+            )
+        };
+        if result == c::OK {
+            return Ok(Player { player, source });
+        }
+        // SAFETY: the pointer came from `Box::into_raw`. After an error, the C
+        // code has no threads and does not use it.
+        drop(unsafe { Box::from_raw(source) });
+        Err(Error::NotAvailable(message.text()))
+    }
+}
+
+/// The source of the sound for an output.
+pub trait Source: Send {
+    /// Fills the block with 32-bit floating point samples, frame after frame.
+    ///
+    /// This is in the audio thread of PipeWire. It must not wait, reserve
+    /// memory or use files.
+    fn fill(&mut self, bytes: &mut [u8]);
+}
+
+/// An open output. The sound stops when this value goes out of scope.
+#[derive(Debug)]
+pub struct Player<S: Source> {
+    player: *mut c::Player,
+    source: *mut S,
+}
+
+// SAFETY: a player belongs to no thread. The C code locks the loop where this is
+// necessary, and the source is `Send`.
+unsafe impl<S: Source> Send for Player<S> {}
+
+impl<S: Source> Player<S> {
+    /// True if PipeWire closed the stream.
+    pub fn is_ended(&self) -> bool {
+        // SAFETY: the player is open until `drop`.
+        unsafe { c::ovpw_play_ended(self.player) != 0 }
+    }
+}
+
+impl<S: Source> Drop for Player<S> {
+    fn drop(&mut self) {
+        // SAFETY: this is the only call for this player. After it, the C code has
+        // no threads that use the source, so the box can go.
+        unsafe {
+            c::ovpw_play_close(self.player);
+            drop(Box::from_raw(self.source));
+        }
+    }
+}
+
+unsafe extern "C" fn fill<S: Source>(user: *mut c_void, bytes: *mut u8, size: usize) {
+    // SAFETY: `user` is the source of an open player, and only the data thread
+    // uses it. `bytes` is the memory of a block, which is not null. PipeWire
+    // makes this memory with known values, and nothing else uses it now.
+    let (source, bytes) = unsafe {
+        (
+            &mut *user.cast::<S>(),
+            std::slice::from_raw_parts_mut(bytes, size),
+        )
+    };
+    source.fill(bytes);
 }
 
 /// An open input. The device closes when this value goes out of scope.

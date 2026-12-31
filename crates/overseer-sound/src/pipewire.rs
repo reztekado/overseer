@@ -18,11 +18,12 @@ use std::time::{Duration, Instant};
 
 use overseer_pipewire_sys as sys;
 
+use crate::playback::{OpenOutput, Player, playback};
 use crate::queue::{Writer, queue};
 use crate::stream::OpenDevice;
 use crate::{
-    Actual, Device, Encoding, End, Error, InputRequest, InputStream, Layout, PathState,
-    SoundSystem, System, find_device,
+    Actual, Device, Encoding, End, Error, InputRequest, InputStream, Layout, OutputRequest,
+    OutputStream, PathState, SoundOutput, SoundSystem, System, find_device,
 };
 
 /// The longest time that PipeWire can use to start a device.
@@ -112,6 +113,48 @@ impl SoundSystem for PipeWire {
         };
         open.stream.start();
         Ok(InputStream::new(actual, reader, Box::new(open)))
+    }
+}
+
+impl SoundOutput for PipeWire {
+    fn outputs(&self) -> Result<Vec<Device>, Error> {
+        let devices = self.library.outputs().map_err(not_available)?;
+        Ok(devices.into_iter().map(describe).collect())
+    }
+
+    /// If the user removes the device, PipeWire selects a different one.
+    fn open_output(&self, request: &OutputRequest) -> Result<OutputStream, Error> {
+        let (sender, player) = playback(request)?;
+        let device = match &request.device {
+            Some(name) => Some(find_device(&self.outputs()?, name)?.name.clone()),
+            None => None,
+        };
+        let player = self
+            .library
+            .play(
+                device.as_deref(),
+                request.rate_hz,
+                u32::from(request.channels),
+                player,
+            )
+            .map_err(not_available)?;
+        Ok(OutputStream::new(
+            System::PipeWire,
+            sender,
+            Box::new(player),
+        ))
+    }
+}
+
+impl sys::Source for Player {
+    fn fill(&mut self, bytes: &mut [u8]) {
+        Player::fill(self, bytes);
+    }
+}
+
+impl OpenOutput for sys::Player<Player> {
+    fn is_ended(&self) -> bool {
+        sys::Player::is_ended(self)
     }
 }
 

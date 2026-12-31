@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Sound card input, with one interface for all sound systems.
+//! Sound cards, with one interface for all sound systems.
 //!
 //! A [`SoundSystem`] lists its devices and opens an [`InputStream`]. The stream
 //! gives the samples exactly as the device supplies them, with the position of
@@ -15,8 +15,12 @@
 //! 3. The block converts one channel to floating point, with no change of the
 //!    value.
 //!
-//! This version has PipeWire, JACK and ALSA on Linux, WASAPI and ASIO on Windows, and the
-//! [`simulated`] system, which has no real device and is for tests.
+//! This version has PipeWire, JACK and ALSA on Linux, WASAPI and ASIO on
+//! Windows, and the [`simulated`] system, which has no real device and is for
+//! tests.
+//!
+//! PipeWire and WASAPI also have an output, only for listening. Refer to
+//! [`SoundOutput`].
 
 mod address;
 #[cfg(target_os = "linux")]
@@ -30,6 +34,7 @@ mod error;
 pub mod jack;
 #[cfg(target_os = "linux")]
 pub mod pipewire;
+mod playback;
 pub mod queue;
 mod sample;
 pub mod simulated;
@@ -41,6 +46,7 @@ pub use address::{Address, System};
 pub use block::Block;
 pub use device::{Device, find_device};
 pub use error::Error;
+pub use playback::{OutputRequest, OutputStream, SoundOutput};
 pub use sample::{BitUse, Encoding, Layout};
 pub use stream::{
     Actual, End, Event, InputRequest, InputStream, Loss, LossCause, OpenDevice, PathState,

@@ -63,7 +63,8 @@ struct ovpw_stream;
 // Opens the library. `file` is usually libpipewire-0.3.so.0. Call it one time.
 int ovpw_load(const char *file, char *message);
 
-int ovpw_devices(ovpw_device_fn found, void *user, char *message);
+// Gives the inputs, or the outputs if `outputs` is 1.
+int ovpw_devices(int outputs, ovpw_device_fn found, void *user, char *message);
 
 // Opens a device. `channels` is the number that ovpw_devices gave.
 int ovpw_open(const char *device, uint32_t rate, uint32_t channels,
@@ -77,5 +78,22 @@ void ovpw_start(struct ovpw_stream *stream);
 
 // Closes the device. There are no calls after this function.
 void ovpw_close(struct ovpw_stream *stream);
+
+// Fills `size` bytes with 32-bit floating point samples, frame after frame. In
+// the audio thread. It must not wait or reserve memory.
+typedef void (*ovpw_fill_fn)(void *user, uint8_t *bytes, size_t size);
+
+struct ovpw_player;
+
+// Plays sound. `device` can be NULL for the usual device of the user. `channels`
+// is 1 or 2. PipeWire can convert the rate and the level.
+int ovpw_play(const char *device, uint32_t rate, uint32_t channels, ovpw_fill_fn fill,
+	      void *user, struct ovpw_player **player, char *message);
+
+// 1 if PipeWire closed the stream.
+int ovpw_play_ended(struct ovpw_player *player);
+
+// Stops the sound. There are no calls after this function.
+void ovpw_play_close(struct ovpw_player *player);
 
 #endif
