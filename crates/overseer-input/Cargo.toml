@@ -1,6 +1,6 @@
 [package]
 name = "overseer-input"
-description = "Inputs: streams, files, receivers and sound cards"
+description = "Inputs: streams, files and receivers"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
