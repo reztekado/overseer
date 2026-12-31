@@ -5,6 +5,7 @@
 //! It uses only the standard library, so that it compiles quickly.
 //! Start it with `cargo xtask <command>`.
 
+mod alsa;
 mod crates;
 mod docs;
 mod jack;
@@ -24,6 +25,7 @@ Commands:
   test-pipewire   Test the PipeWire connection with a service of its own (Linux).
                   This is not a part of check
   test-jack       Test the JACK connection in the same way (Linux)
+  test-alsa       Test the ALSA connection with a virtual device (Linux)
   docs            Compare the English and the Portuguese documents
   docs --strict   As docs, but a page that is not current is an error
   docs --accept   Record that all the Portuguese pages are current
@@ -58,6 +60,7 @@ fn run(args: &[&str]) -> Result {
         ["test"] => test(&root),
         ["test-pipewire"] => pipewire::test(&root),
         ["test-jack"] => jack::test(&root),
+        ["test-alsa"] => alsa::test(&root),
         ["docs"] => docs::check(&root, false),
         ["docs", "--strict"] => docs::check(&root, true),
         ["docs", "--accept"] => docs::accept(&root),

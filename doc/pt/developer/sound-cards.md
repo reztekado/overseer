@@ -1,4 +1,4 @@
-<!-- en: 20972a8d2477af7d -->
+<!-- en: fd58dab5d3cad9c7 -->
 # Placas de som
 
 O crate `overseer-sound` entrega as amostras de uma placa de som às medições. Ele tem uma única interface para todos os sistemas de som. Por isso, as medições não sabem qual deles está em uso.
@@ -12,7 +12,7 @@ O crate `overseer-sound` entrega as amostras de uma placa de som às medições.
 | JACK no Fedora | Pronto. Testado com uma placa de som virtual. Não testado com uma placa real |
 | WASAPI no Windows, modos exclusivo e compartilhado | Pronto. Testado com o Wine e um dispositivo virtual. Não testado no Windows com uma placa real |
 | ASIO no Windows | Não iniciado |
-| ALSA no Fedora, somente gravação | Não iniciado |
+| ALSA no Fedora, somente gravação | Pronto. Testado com um dispositivo virtual. Não testado com uma placa real |
 
 Por enquanto, o crate tem somente entradas. As saídas, para escuta, virão depois.
 
@@ -117,6 +117,23 @@ Duas configurações do Windows podem impedir a gravação, e a mensagem de erro
 
 A gravação do áudio que outros programas reproduzem (loopback) ainda não existe.
 
+## ALSA
+
+O ALSA é para um computador sem servidor de som, por exemplo um Raspberry Pi sem ambiente gráfico. Esta conexão é pequena, e as funções novas vão para a conexão com o PipeWire.
+
+O `overseer-alsa-sys` contém as funções do ALSA de que o overseer precisa. Ele abre a biblioteca no primeiro uso. Por isso, o programa também inicia em um computador sem o ALSA.
+
+- O endereço contém o nome da placa e o número do dispositivo, por exemplo `audio:alsa:CODEC,0`.
+- O overseer usa somente o dispositivo direto `hw:`, que não tem conversões. O caminho é sempre `Direct`.
+- O overseer seleciona o formato do dispositivo com mais bits. Muitas placas têm 24 bits, e o driver os coloca na parte alta de 32 bits. Nesse caso, o overseer entrega os 24 bits.
+- Se o dispositivo não tem a taxa solicitada, o overseer apresenta um erro.
+- Se outro programa usa o dispositivo, o overseer apresenta um erro. O PipeWire fecha uma placa cerca de 5 segundos depois do último uso.
+- O controle de nível da placa pode alterar o nível, mesmo neste caminho. O overseer não lê nem altera esse controle.
+
+Uma thread do overseer procura novas amostras a cada 10 ms. O driver guarda as amostras de cerca de 200 ms. Se a thread atrasa mais do que isso, amostras são perdidas. O ALSA não informa a quantidade. Por isso, o tamanho da lacuna não é conhecido.
+
+Se a placa não está mais presente, o stream termina com `Removed`.
+
 ## Regras para a thread do sistema de som
 
 Esta thread tem um limite de tempo rigoroso. Nela, não:
@@ -145,6 +162,8 @@ O `queue::Writer` segue estas regras. O leitor procura novas amostras a cada 5 m
 `cargo xtask test-pipewire` testa a conexão com o PipeWire. Ele inicia um serviço PipeWire próprio com um dispositivo virtual. Por isso, não altera o som do computador. Ele compara cada amostra em 48 kHz e 192 kHz, altera o volume, altera a taxa e remove o dispositivo. No Fedora, ele precisa dos pacotes `pipewire`, `pipewire-utils` e `wireplumber`.
 
 `cargo xtask test-jack` testa a conexão com o JACK da mesma maneira. Ele inicia um servidor JACK com uma placa de som virtual em 48 kHz e 192 kHz e, depois, a interface JACK do PipeWire. Um programa do teste fornece amostras conhecidas, e também causa perdas e altera as conexões. No Fedora, ele também precisa dos pacotes `jack-audio-connection-kit` e `pipewire-jack-audio-connection-kit-libs`.
+
+`cargo xtask test-alsa` testa a conexão com o ALSA. A biblioteca do ALSA lê um arquivo com amostras conhecidas, e o teste compara cada uma delas em 48 kHz e 192 kHz, em quatro formatos. Esse dispositivo virtual não pode perder amostras nem ser removido. Por isso, uma placa simulada nos testes comuns faz isso. A lista das placas também precisa de uma placa real. No Fedora, o teste precisa do pacote `alsa-lib`.
 
 Não há um teste automático do WASAPI com amostras, porque o GitHub só tem computadores Windows sem dispositivo de som. Lá, os testes apenas confirmam que as funções do Windows respondem. Para testar as amostras sem o Windows, usamos a versão para Windows do teste no Wine, com um dispositivo virtual do PulseAudio. O Wine não é o Windows. Por isso, isso não substitui um teste no Windows 10 e no Windows 11.
 

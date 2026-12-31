@@ -117,6 +117,13 @@ name = "overseer"
 version = "0.0.0"
 
 [[package]]
+name = "overseer-alsa-sys"
+version = "0.0.0"
+dependencies = [
+ "libloading",
+]
+
+[[package]]
 name = "overseer-audio"
 version = "0.0.0"
 
@@ -180,6 +187,7 @@ name = "overseer-sound"
 version = "0.0.0"
 dependencies = [
  "jack",
+ "overseer-alsa-sys",
  "overseer-jack-sys",
  "overseer-pipewire-sys",
  "wasapi",

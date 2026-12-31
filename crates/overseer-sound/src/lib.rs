@@ -15,10 +15,12 @@
 //! 3. The block converts one channel to floating point, with no change of the
 //!    value.
 //!
-//! This version has PipeWire and JACK on Linux, WASAPI on Windows, and the [`simulated`] system, which has no
-//! real device and is for tests.
+//! This version has PipeWire, JACK and ALSA on Linux, WASAPI on Windows, and the
+//! [`simulated`] system, which has no real device and is for tests.
 
 mod address;
+#[cfg(target_os = "linux")]
+pub mod alsa;
 mod block;
 mod device;
 mod error;

@@ -160,7 +160,7 @@ jobs:
           dnf install --assumeyes --setopt=install_weak_deps=False gcc rustup zstd \
             pipewire pipewire-devel pipewire-utils wireplumber \
             jack-audio-connection-kit pipewire-jack-audio-connection-kit-devel \
-            pipewire-jack-audio-connection-kit-libs
+            pipewire-jack-audio-connection-kit-libs alsa-lib
           # GitHub changes HOME, but rustup-init must have the home folder of the user.
           CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" HOME=/root \
             rustup-init -y --no-modify-path --default-toolchain none
@@ -205,6 +205,10 @@ jobs:
       - name: Test the JACK connection
         if: matrix.container
         run: cargo xtask test-jack
+      # The real ALSA library with a virtual device that reads a file.
+      - name: Test the ALSA connection
+        if: matrix.container
+        run: cargo xtask test-alsa
       - name: Start the program
         run: cargo run --locked
       - name: Make and start the final program
