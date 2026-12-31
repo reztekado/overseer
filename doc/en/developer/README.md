@@ -75,6 +75,17 @@ You can also do one check at a time:
 - The program must compile without the `restricted` folder.
 - Each source file starts with the line `// SPDX-License-Identifier: AGPL-3.0-only`.
 
+## Receivers
+
+A receiver implements the trait `Receiver` in `crates/overseer-input/src/receiver.rs`. The documents in the code describe each function. Obey these rules, because the accuracy of the measurements depends on them:
+
+- Return the frequency, the sample rate and the gain that the receiver really uses, not the values that the program asked for.
+- Do not change the samples. Give them in the format of the converter.
+- Never hide a loss. `BlockWriter` counts the samples that it cannot put in the queue. If the driver loses samples, call `lose` before you write the next block. If you do not know how many samples are missing, use `Gap::Unknown`.
+- Do not correct the crystal error in the driver. The measurements use `Settings::corrected`.
+
+`RecordedReceiver` reads a file with 8-bit samples or a calculated signal. `overseer_sim::radio` calculates FM stations with known values. Use calculated signals for the tests. Do not add recordings of real stations to the repository.
+
 ## Add a crate
 
 The project owner must approve each crate from other persons before you use it. This rule also applies to the crates that it brings in.
