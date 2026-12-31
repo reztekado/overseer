@@ -1,4 +1,4 @@
-<!-- en: 539b2c4b796b98ee -->
+<!-- en: b88ec2f58668084b -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -74,6 +74,17 @@ Você também pode fazer uma verificação de cada vez:
 - No `overseer-cpu`, o código `unsafe` serve somente para selecionar as instruções do processador. Cada uso deve ter `#[expect(unsafe_code)]` e um comentário `SAFETY`. As medições não podem estar nesse crate.
 - O programa deve compilar sem a pasta `restricted`.
 - Cada arquivo de código começa com a linha `// SPDX-License-Identifier: AGPL-3.0-only`.
+
+## Receptores
+
+Um receptor implementa o trait `Receiver` em `crates/overseer-input/src/receiver.rs`. Os documentos no código descrevem cada função. Obedeça a estas regras, porque a exatidão das medições depende delas:
+
+- Retorne a frequência, a taxa de amostragem e o ganho que o receptor realmente usa, e não os valores que o programa pediu.
+- Não altere as amostras. Entregue-as no formato do conversor.
+- Nunca esconda uma perda. O `BlockWriter` conta as amostras que não pode colocar na fila. Se o driver perder amostras, chame `lose` antes de escrever o próximo bloco. Se você não souber quantas amostras faltam, use `Gap::Unknown`.
+- Não corrija o erro do cristal no driver. As medições usam `Settings::corrected`.
+
+O `RecordedReceiver` lê um arquivo com amostras de 8 bits ou um sinal calculado. O `overseer_sim::radio` calcula estações FM com valores conhecidos. Use sinais calculados nos testes. Não adicione gravações de estações reais ao repositório.
 
 ## Adicione um crate
 
