@@ -24,6 +24,8 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
+  # The cache contains only crates from other persons, so this data has no use.
+  CARGO_INCREMENTAL: 0
 
 jobs:
   rules:
@@ -147,6 +149,22 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Install the Rust version of rust-toolchain.toml
         run: rustup toolchain install
+      - name: Find the versions of the compilers
+        id: tools
+        env:
+          CONTAINER: ${{ matrix.container }}
+        run: |
+          {
+            rustc --version --verbose
+            if [ -n "$CONTAINER" ]; then
+              rpm --query gcc binutils glibc-devel
+            else
+              echo "$ImageOS $ImageVersion"
+            fi
+          } | tee "$RUNNER_TEMP/tools.txt"
+          echo "hash=$(sha256sum < "$RUNNER_TEMP/tools.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      # The key contains all that can change a compiled crate. There are no
+      # restore-keys, because these can bring back the files of an old key.
       - name: Get the compiled crates from the cache
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -155,12 +173,18 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: check-${{ matrix.system }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: check-${{ matrix.system }}-
+          key: "check-${{ matrix.system }}-${{ steps.tools.outputs.hash }}-\
+            ${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml', '.cargo/**', 'native/**', '.github/workflows/check.yml') }}"
       - run: cargo xtask lint
       - run: cargo xtask test
       - name: Start the program
         run: cargo run --locked
+      # Cargo compares the times of the source files. In a new copy of the
+      # repository, a changed file can be older than the cache, and Cargo then
+      # uses the old result. Thus the cache must not contain our own crates.
+      - name: Remove our own crates before the save
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --workspace
       # Only the main branch writes the cache, so that proposed changes do not fill it.
       - name: Save the compiled crates in the cache
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'

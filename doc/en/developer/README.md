@@ -92,6 +92,20 @@ For a new crate of overseer, add its name to `deny.toml`. If it is not a `-sys` 
 - **Fedora:** change the versions in `.github/workflows/check.yml` when the Fedora project releases a version or stops the support of one. The Linux checks operate in the official Fedora container images. Ubuntu is only the host of these containers.
 - **GitHub actions:** change the commit and the version comment in `.github/workflows/check.yml`. The commit is exact, but a version tag can move. The project owner must approve each new version.
 
+## The cache on GitHub
+
+The checks keep compiled crates in a cache. An old cache must never change a result. Thus obey these rules:
+
+- The cache contains only crates from other persons. Our own crates are always compiled again. Cargo compares file times, and with an old cache it can miss a change in our code.
+- The key contains the system, the processor type, the versions of Rust and the C compiler, `Cargo.lock`, all the `Cargo.toml` files, the Cargo settings, `native`, and the workflow. If one of these changes, the checks do not use the old cache.
+- Do not add `restore-keys`. They permit an old cache with a different key, and old files then collect.
+- Only the main branch writes the cache.
+- The packages from Fedora and the list of security problems for cargo-deny are never in the cache. Each run gets them again.
+- A compiled C library must have its own cache, with a key that contains its version, its checksum, its options and the compiler version.
+- The build of a release must not use a cache.
+
+GitHub deletes a cache that no run used for 7 days.
+
 ## Change the documents
 
 English is the main language. Each page in `doc/en` has a page with the same path in `doc/pt`. The first line of the Portuguese page contains a checksum of its English page.
