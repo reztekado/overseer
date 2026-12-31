@@ -26,6 +26,7 @@ allow = [
     "mpg123-sys",
     "overseer",
     "overseer-audio",
+    "overseer-cpu",
     "overseer-dsp",
     "overseer-fm",
     "overseer-input",

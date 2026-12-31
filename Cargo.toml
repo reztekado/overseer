@@ -15,7 +15,8 @@ publish = false
 # approve each crate from other persons before you add it. Refer to deny.toml.
 [workspace.dependencies]
 
-# All crates use these lints, but not the crates with a name that ends in -sys.
+# All crates use these lints, but not overseer-cpu and the crates with a name
+# that ends in -sys, because these can contain unsafe code.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

@@ -23,6 +23,10 @@ name = "overseer-audio"
 version = "0.0.0"
 
 [[package]]
+name = "overseer-cpu"
+version = "0.0.0"
+
+[[package]]
 name = "overseer-dsp"
 version = "0.0.0"
 

@@ -1,4 +1,4 @@
-<!-- en: 4a51b20f0496b6df -->
+<!-- en: 2890def94b6b21a7 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -50,6 +50,7 @@ Você também pode fazer uma verificação de cada vez:
 | Pasta | Conteúdo |
 |---|---|
 | `crates/overseer` | O programa: linha de comando e início |
+| `crates/overseer-cpu` | Seleciona as melhores instruções do processador quando o programa inicia |
 | `crates/overseer-dsp` | Filtros, espectro e reamostragem |
 | `crates/overseer-audio` | Loudness, true peak e qualidade de áudio |
 | `crates/overseer-fm` | MPX, piloto, estéreo e RDS |
@@ -69,7 +70,8 @@ Você também pode fazer uma verificação de cada vez:
 ## Regras para o código
 
 - O programa usa as medições. As medições não podem usar o programa, o servidor ou a página web.
-- Somente os crates com nome terminado em `-sys` podem conter código `unsafe`. O compilador recusa esse código em todos os outros crates.
+- Somente o `overseer-cpu` e os crates com nome terminado em `-sys` podem conter código `unsafe`. O compilador recusa esse código em todos os outros crates.
+- No `overseer-cpu`, o código `unsafe` serve somente para selecionar as instruções do processador. Cada uso deve ter `#[expect(unsafe_code)]` e um comentário `SAFETY`. As medições não podem estar nesse crate.
 - O programa deve compilar sem a pasta `restricted`.
 - Cada arquivo de código começa com a linha `// SPDX-License-Identifier: AGPL-3.0-only`.
 
@@ -82,7 +84,7 @@ O dono do projeto deve aprovar cada crate de terceiros antes do uso. Esta regra 
 3. Depois da aprovação, adicione o crate a `[workspace.dependencies]` no arquivo `Cargo.toml`.
 4. Adicione os nomes aprovados à lista em `deny.toml`. Se necessário, adicione a licença. Ela deve ser compatível com a AGPL-3.0-only.
 
-Para um novo crate do overseer, adicione o nome dele a `deny.toml`. Se o nome não terminar em `-sys`, o `Cargo.toml` dele deve conter `[lints]` com `workspace = true`.
+Para um novo crate do overseer, adicione o nome dele a `deny.toml`. Se ele não for um crate `-sys`, o `Cargo.toml` dele deve conter `[lints]` com `workspace = true`.
 
 ## Altere as versões das ferramentas
 

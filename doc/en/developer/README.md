@@ -49,6 +49,7 @@ You can also do one check at a time:
 | Folder | Contents |
 |---|---|
 | `crates/overseer` | The program: command line and start |
+| `crates/overseer-cpu` | Selects the best processor instructions when the program starts |
 | `crates/overseer-dsp` | Filters, spectrum and resampling |
 | `crates/overseer-audio` | Loudness, true peak and audio quality |
 | `crates/overseer-fm` | MPX, pilot, stereo and RDS |
@@ -68,7 +69,8 @@ You can also do one check at a time:
 ## Rules for the code
 
 - The program uses the measurements. The measurements must not use the program, the server or the web page.
-- Only the crates with a name that ends in `-sys` can contain unsafe code. The compiler refuses it in all the other crates.
+- Only `overseer-cpu` and the crates with a name that ends in `-sys` can contain unsafe code. The compiler refuses it in all the other crates.
+- In `overseer-cpu`, unsafe code is only for the selection of the processor instructions. Each use must have `#[expect(unsafe_code)]` and a `SAFETY` comment. The measurements must not be in this crate.
 - The program must compile without the `restricted` folder.
 - Each source file starts with the line `// SPDX-License-Identifier: AGPL-3.0-only`.
 
@@ -81,7 +83,7 @@ The project owner must approve each crate from other persons before you use it. 
 3. After the approval, add the crate to `[workspace.dependencies]` in `Cargo.toml`.
 4. Add the approved names to the list in `deny.toml`. If necessary, add the licence. The licence must agree with AGPL-3.0-only.
 
-For a new crate of overseer, add its name to `deny.toml`. If its name does not end in `-sys`, its `Cargo.toml` must contain `[lints]` with `workspace = true`.
+For a new crate of overseer, add its name to `deny.toml`. If it is not a `-sys` crate, its `Cargo.toml` must contain `[lints]` with `workspace = true`.
 
 ## Change the versions of the tools
 

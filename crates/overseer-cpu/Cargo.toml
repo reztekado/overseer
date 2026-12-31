@@ -1,0 +1,19 @@
+[package]
+name = "overseer-cpu"
+description = "Selects the best processor instructions when the program starts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# This crate can contain unsafe code, but only to select the processor
+# instructions. Thus it does not use the lints of the workspace. Each use must
+# have #[expect(unsafe_code)] and a comment that shows why it is safe.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
