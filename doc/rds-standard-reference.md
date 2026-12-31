@@ -50,9 +50,9 @@ These are the values that a transmitter measurement can compare with a limit.
 
 **The 1.0 to 7.5 kHz limit in Desvio75 is not a transmitter limit.** It is the range that a decoder must accept in ITU-R BS.643. IEC recommends 1.5 kHz or more. ITU-R recommends a nominal ±2 kHz and accepts values down to ±1.2 kHz in practice.
 
-## Brazil: Anatel rules
+## Brazil: Anatel rules (information only)
 
-Ato 8104 of 10 June 2022, Anexo III, is the Brazilian RDS rule. It has been in force since 1 August 2022. It refers to EN 50067, the ancestor of IEC 62106, and not to IEC 62106. Thus, overseer needs one profile for IEC and one for Anatel.
+Ato 8104 of 10 June 2022, Anexo III, is the Brazilian RDS rule. It has been in force since 1 August 2022. It refers to EN 50067, the ancestor of IEC 62106, and not to IEC 62106. EN 50067 is obsolete. Thus, overseer uses the current standard, IEC 62106, for all RDS checks and has no Anatel RDS profile (project decision, 2026-12-31). This section shows only the differences.
 
 | Subject | Anatel (Ato 8104) | IEC 62106 |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ Ato 8104 of 10 June 2022, Anexo III, is the Brazilian RDS rule. It has been in f
 
 **Codes for Brazil:** the PI country nibble is B, C, D or 3 and the ECC is A2 (P4 T2). The Anatel text does not give an ECC.
 
-**Confirm before use:** the Apêndice of Ato 8104 (PI and Portuguese PTY tables) was not in the text that we could read. The Brazilian PTY names in this document and the Anatel PI structure are from Ato 4174/2021, which Ato 8104 revoked. Anatel also prepares a revision, without a known date. That information is from our plan notes, and we did not check it again.
+**Not confirmed:** the Apêndice of Ato 8104 (PI and Portuguese PTY tables) was not in the text that we could read. The Brazilian PTY names in this document and the Anatel PI structure are from Ato 4174/2021, which Ato 8104 revoked. Anatel also prepares a revision, without a known date. That information is from our plan notes, and we did not check it again.
 
 ## Radio layer (part 1)
 
