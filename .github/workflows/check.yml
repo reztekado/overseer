@@ -158,7 +158,9 @@ jobs:
         if: matrix.container
         run: |
           dnf install --assumeyes --setopt=install_weak_deps=False gcc rustup zstd \
-            pipewire pipewire-devel pipewire-utils wireplumber
+            pipewire pipewire-devel pipewire-utils wireplumber \
+            jack-audio-connection-kit pipewire-jack-audio-connection-kit-devel \
+            pipewire-jack-audio-connection-kit-libs
           # GitHub changes HOME, but rustup-init must have the home folder of the user.
           CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" HOME=/root \
             rustup-init -y --no-modify-path --default-toolchain none
@@ -199,6 +201,10 @@ jobs:
       - name: Test the PipeWire connection
         if: matrix.container
         run: cargo xtask test-pipewire
+      # A real JACK server with a virtual sound card, and the JACK library of PipeWire.
+      - name: Test the JACK connection
+        if: matrix.container
+        run: cargo xtask test-jack
       - name: Start the program
         run: cargo run --locked
       - name: Make and start the final program

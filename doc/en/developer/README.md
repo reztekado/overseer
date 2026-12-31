@@ -3,7 +3,7 @@
 ## Prepare your computer
 
 1. Install Git, rustup and a C compiler:
-   - On Fedora, use `sudo dnf install git gcc rustup pipewire-devel`, then `rustup-init`. Open a new terminal after this step.
+   - On Fedora, use `sudo dnf install git gcc rustup pipewire-devel pipewire-jack-audio-connection-kit-devel`, then `rustup-init`. Open a new terminal after this step.
    - On Windows, install Git and [rustup](https://rustup.rs/), and the C++ build tools that rustup recommends.
 2. Get the repository, and open a terminal in its main folder.
 3. Install the correct Rust version. The file `rust-toolchain.toml` contains its number:
@@ -42,6 +42,7 @@ You can also do one check at a time:
 | `cargo xtask lint` | Does the strict code check. Each Clippy warning is an error |
 | `cargo xtask test` | Does the tests |
 | `cargo xtask test-pipewire` | Tests the PipeWire connection on Linux. Refer to [Sound cards](sound-cards.md). It is not a part of `cargo xtask check` |
+| `cargo xtask test-jack` | Tests the JACK connection in the same way |
 | `cargo xtask docs` | Compares the English and the Portuguese documents |
 | `cargo xtask crates` | Checks the crates, their licences and known security problems |
 

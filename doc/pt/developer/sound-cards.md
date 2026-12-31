@@ -1,4 +1,4 @@
-<!-- en: b48589ac01cd5639 -->
+<!-- en: 5c59a39859cc191c -->
 # Placas de som
 
 O crate `overseer-sound` entrega as amostras de uma placa de som às medições. Ele tem uma única interface para todos os sistemas de som. Por isso, as medições não sabem qual deles está em uso.
@@ -9,7 +9,7 @@ O crate `overseer-sound` entrega as amostras de uma placa de som às medições.
 |---|---|
 | Dispositivo simulado, para testes | Pronto |
 | PipeWire no Fedora | Pronto. Testado no Fedora com uma Behringer UMC202HD em 192 kHz por 10 segundos |
-| JACK no Fedora | Não iniciado |
+| JACK no Fedora | Pronto. Testado com uma placa de som virtual. Não testado com uma placa real |
 | WASAPI e ASIO no Windows | Não iniciado |
 | ALSA no Fedora, somente gravação | Não iniciado |
 
@@ -62,6 +62,35 @@ Se a medição for lenta demais, o tamanho de uma lacuna é exato. Se a própria
 
 Se outro programa mudar a taxa, o stream termina com `RateChanged`.
 
+## JACK
+
+O crate `jack` abre a biblioteca do JACK no primeiro uso, e o overseer nunca inicia um servidor JACK. Se nenhum servidor estiver em operação, a mensagem de erro informa isso.
+
+Há dois tipos de endereço:
+
+| Endereço | Significado |
+|---|---|
+| `audio:jack:system:capture_1` | Uma porta de saída. O dispositivo tem um canal |
+| `audio:jack:system` | Todas as portas de saída de um programa JACK, na sequência do JACK. `system` é a placa de som |
+
+O servidor define a taxa. Se ela não for a taxa solicitada, o overseer informa um erro.
+
+O caminho é `Direct` somente se todas estas condições forem verdadeiras:
+
+- A biblioteca é a de um servidor JACK real. O PipeWire tem uma biblioteca que a substitui, e ela é a mais comum no Fedora. Ela não informa se o PipeWire altera a taxa ou o nível. O `overseer-jack-sys` lê o texto da versão para identificá-la.
+- As amostras vêm da placa de som, e não de outro programa.
+- Nenhum outro programa está conectado às nossas portas, porque o JACK soma todos os sinais de uma porta.
+
+O overseer não consegue verificar esta condição. O usuário deve garanti-la:
+
+- O servidor usa a placa de som diretamente, por exemplo com `-d alsa -d hw:1`, e não por meio de uma rede ou de um plug-in do ALSA.
+
+O JACK não altera as amostras entre dois programas. Mas o servidor converte os números inteiros da placa para ponto flutuante, e ele divide por 8.388.607 e não por 8.388.608. Por isso, o nível de uma placa de 24 bits fica 0,000001 dB acima do correto, e o de uma placa de 16 bits fica 0,0003 dB acima. Os valores também são arredondados. Por isso, o programa de teste pode mostrar mais bits usados do que a placa tem. Encontramos isso no código-fonte do JACK 1.9.21. Isso não afeta uma medição, mas as amostras não são idênticas, bit a bit, às da placa. O PipeWire não tem essa diferença.
+
+Se o próprio overseer se atrasar, o tamanho de uma lacuna é exato. Se a placa perder amostras, ou se outro programa for lento demais, o JACK apenas envia uma mensagem. O overseer então informa uma lacuna de tamanho desconhecido. A mensagem chega um pouco depois da perda. Por isso, a posição dessa lacuna é aproximada. O JACK envia a mesma mensagem a todos os programas. Por isso, às vezes as nossas amostras estão completas.
+
+Se uma porta for desconectada, ou se o programa dela parar, o stream termina com `Removed`. Isso também ocorre quando um programa usa o modo "freewheel" do JACK. Se o servidor parar, o stream termina com `Stopped`.
+
 ## Regras para a thread do sistema de som
 
 Esta thread tem um limite de tempo rigoroso. Nela, não:
@@ -89,10 +118,12 @@ O `queue::Writer` segue estas regras. O leitor procura novas amostras a cada 5 m
 
 `cargo xtask test-pipewire` testa a conexão com o PipeWire. Ele inicia um serviço PipeWire próprio com um dispositivo virtual. Por isso, não altera o som do computador. Ele compara cada amostra em 48 kHz e 192 kHz, altera o volume, altera a taxa e remove o dispositivo. No Fedora, ele precisa dos pacotes `pipewire`, `pipewire-utils` e `wireplumber`.
 
+`cargo xtask test-jack` testa a conexão com o JACK da mesma maneira. Ele inicia um servidor JACK com uma placa de som virtual em 48 kHz e 192 kHz e, depois, a interface JACK do PipeWire. Um programa do teste fornece amostras conhecidas, e também causa perdas e altera as conexões. No Fedora, ele também precisa dos pacotes `jack-audio-connection-kit` e `pipewire-jack-audio-connection-kit-libs`.
+
 Os computadores do GitHub não têm placa de som. Por isso, cada sistema de som real também precisa de um teste feito por uma pessoa com uma placa real. Para esse teste, use o programa de exemplo:
 
 ```
 cargo run --release --package overseer-sound --example sound-card-test
 ```
 
-Sem outras palavras, ele mostra os dispositivos. Com o nome de um dispositivo depois de `--`, ele grava o dispositivo e mostra o caminho, as lacunas, o relógio e o nível.
+Sem outras palavras, ele mostra os dispositivos. Com o endereço de um dispositivo depois de `--`, ele grava o dispositivo e mostra o caminho, as lacunas, o relógio e o nível.

@@ -15,13 +15,15 @@
 //! 3. The block converts one channel to floating point, with no change of the
 //!    value.
 //!
-//! This version has PipeWire on Linux, and the [`simulated`] system, which has no
+//! This version has PipeWire and JACK on Linux, and the [`simulated`] system, which has no
 //! real device and is for tests.
 
 mod address;
 mod block;
 mod device;
 mod error;
+#[cfg(target_os = "linux")]
+pub mod jack;
 #[cfg(target_os = "linux")]
 pub mod pipewire;
 pub mod queue;

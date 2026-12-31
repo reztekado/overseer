@@ -7,6 +7,7 @@
 
 mod crates;
 mod docs;
+mod jack;
 mod pipewire;
 
 use std::path::{Path, PathBuf};
@@ -22,6 +23,7 @@ Commands:
   test            Do the tests
   test-pipewire   Test the PipeWire connection with a service of its own (Linux).
                   This is not a part of check
+  test-jack       Test the JACK connection in the same way (Linux)
   docs            Compare the English and the Portuguese documents
   docs --strict   As docs, but a page that is not current is an error
   docs --accept   Record that all the Portuguese pages are current
@@ -55,6 +57,7 @@ fn run(args: &[&str]) -> Result {
         ["lint"] => lint(&root),
         ["test"] => test(&root),
         ["test-pipewire"] => pipewire::test(&root),
+        ["test-jack"] => jack::test(&root),
         ["docs"] => docs::check(&root, false),
         ["docs", "--strict"] => docs::check(&root, true),
         ["docs", "--accept"] => docs::accept(&root),
