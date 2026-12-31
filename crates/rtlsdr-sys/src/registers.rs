@@ -63,3 +63,57 @@ impl Registers<'_> {
         self.demodulator_clock * 4_194_304.0 / f64::from(ratio)
     }
 }
+
+/// The filter in the RTL2832U. The driver always writes these values. The chip
+/// uses them a second time in the opposite sequence, so it has 32 values.
+const FILTER: [i32; 16] = [
+    -54, -36, -41, -40, -32, -14, 14, 53, 101, 156, 215, 273, 327, 372, 404, 421,
+];
+
+/// The amplitude of the filter in the demodulator, compared with the centre.
+/// `offset_hz` is the distance from the centre of the received range.
+///
+/// The filter operates at the frequency of the crystal, before the demodulator
+/// decreases the sample rate.
+#[must_use]
+pub fn filter_response(offset_hz: f64) -> f64 {
+    let step = std::f64::consts::TAU * offset_hz / 28.8e6;
+    let sum: f64 = FILTER
+        .iter()
+        .enumerate()
+        .map(|(n, &x)| f64::from(x) * (step * (15.5 - n as f64)).cos())
+        .sum();
+    sum / f64::from(FILTER.iter().sum::<i32>())
+}
+
+#[cfg(all(test, feature = "simulated"))]
+mod tests {
+    use super::{FILTER, filter_response};
+    use crate::{Device, simulated};
+
+    #[test]
+    fn the_driver_writes_this_filter() {
+        let _running = simulated::start(simulated::Simulation {
+            dongles: 1,
+            ..Default::default()
+        });
+        let device = Device::open(0).unwrap();
+        let registers = &device.state().demodulator[0x1c..0x30];
+        // 8 values with 8 bits, and then 8 values with 12 bits
+        let mut values: Vec<i32> = registers[..8].iter().map(|&x| i32::from(x as i8)).collect();
+        for x in registers[8..].as_chunks::<3>().0 {
+            let [a, b, c] = x.map(i32::from);
+            values.extend([a << 4 | b >> 4, (b & 15) << 8 | c]);
+        }
+        assert_eq!(values, FILTER);
+    }
+
+    #[test]
+    fn the_filter_has_a_slope_across_the_channel() {
+        let db = |offset| 20.0 * filter_response(offset).log10();
+        assert_eq!(db(0.0), 0.0);
+        // 200 kHz on each side of a station at 600 kHz
+        let slope = db(-400e3) - db(-800e3);
+        assert!((0.5..0.65).contains(&slope), "{slope} dB");
+    }
+}

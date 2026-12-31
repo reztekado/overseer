@@ -94,6 +94,14 @@ cargo run --release -p overseer-input --example rtlsdr_test -- 104.5
 
 On Windows, the dongle must have the USB driver WinUSB. Each user installs it with the tool Zadig.
 
+The first stage of the FM receiver is `overseer_dsp::decimate`. It selects the station and divides the sample rate by 5. `overseer_dsp::converter` measures the level and the overload of the 8-bit converter. After a gap, call `restart` before you process the next block.
+
+## Fast code
+
+1. Write a simple and correct reference version for the tests first.
+2. To use the best processor instructions, implement `overseer_cpu::Kernel`, and start it with `Instructions::best()`. Write `#[inline(always)]` before `run` and before the functions that it calls in its loops.
+3. Compare the results of all `Instructions::available()` in a test. They must agree in each bit.
+
 ## C libraries
 
 The source code of each C library is in the folder `vendor` of its `-sys` crate, without changes. The folder `native` contains the versions, the checksums and the options, and the steps to change a version. The checks on GitHub refuse a changed file. If a library needs a different behaviour, write an adapter outside the folder `vendor`.

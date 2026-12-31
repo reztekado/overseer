@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use rtlsdr_sys::{Device, Stop};
 
+use super::clock::SampleClock;
 use super::{BlockWriter, Description, End, Error, Gap, Receiver, Settings, Wanted};
 
 /// The buffers of the USB transfers. Together they contain 0.8 s at 2.4 MS/s,
@@ -74,6 +75,17 @@ impl RtlSdrReceiver {
                 connector: dongle.connector,
             })
             .collect()
+    }
+
+    /// The amplitude of the filter in the dongle, compared with the centre of the
+    /// received range. `offset_hz` is the distance from the centre. The first
+    /// stage of the FM receiver uses this to correct the slope of the filter.
+    ///
+    /// It is a function of all RTL-SDR dongles, so you can also use it for a
+    /// recording. It does not include the filter in the tuner.
+    #[must_use]
+    pub fn filter_response(offset_hz: f64) -> f64 {
+        rtlsdr_sys::filter_response(offset_hz)
     }
 
     /// Opens the dongle at a USB port from [`list`](Self::list).
@@ -282,6 +294,7 @@ struct LossChecks {
     last: Option<Instant>,
     /// The time that all the buffers together contain.
     longest_pause: Duration,
+    clock: SampleClock,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -304,6 +317,7 @@ impl LossChecks {
             usb_errors: 0,
             last: None,
             longest_pause: Duration::from_secs_f64(buffers / bytes_per_second),
+            clock: SampleClock::new(sample_rate),
         }
     }
 
@@ -312,11 +326,16 @@ impl LossChecks {
         let new_errors = usb_errors != mem::replace(&mut self.usb_errors, usb_errors);
         if self.warm_up > 0 {
             self.warm_up = self.warm_up.saturating_sub(bytes);
-            Check::WarmUp
-        } else if new_errors || !bytes.is_multiple_of(2) {
+            return Check::WarmUp;
+        }
+        if new_errors || !bytes.is_multiple_of(2) {
+            self.clock.restart();
             Check::Lost
         } else if pause.is_some_and(|pause| pause > self.longest_pause) {
             // All the buffers were full, so the dongle discarded samples.
+            self.clock.restart();
+            Check::LostBefore
+        } else if self.clock.finds_loss(bytes / 2, now) {
             Check::LostBefore
         } else {
             Check::Good

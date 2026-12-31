@@ -19,6 +19,7 @@ use std::fmt;
 use std::ptr::{self, NonNull};
 
 use registers::Registers;
+pub use registers::filter_response;
 
 /// The largest difference in Hz between the frequency that you ask for and the
 /// real one. The steps of the tuner cause less than 20 Hz in the FM band.
