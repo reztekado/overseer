@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use overseer_sound::alsa::Alsa;
+#[cfg(windows)]
+use overseer_sound::asio::Asio;
 #[cfg(target_os = "linux")]
 use overseer_sound::jack::Jack;
 #[cfg(target_os = "linux")]
@@ -26,13 +28,14 @@ Usage:
 
 The device is a number or an address from the list.
 The usual values are 192000 Hz and 10 seconds.
-On Windows, the test uses exclusive mode. The word shared selects shared mode.";
+For WASAPI on Windows, the test uses exclusive mode. The word shared selects
+shared mode.";
 
 /// The sound systems of this computer.
 #[cfg(target_os = "linux")]
 const SYSTEMS: [System; 3] = [System::PipeWire, System::Jack, System::Alsa];
 #[cfg(windows)]
-const SYSTEMS: [System; 1] = [System::Wasapi];
+const SYSTEMS: [System; 2] = [System::Wasapi, System::Asio];
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -112,6 +115,7 @@ fn open_system(system: System, shared: bool) -> Result<Box<dyn SoundSystem>, Err
     };
     match system {
         System::Wasapi => Ok(Box::new(Wasapi::new(mode))),
+        System::Asio => Ok(Box::new(Asio)),
         system => Err(unknown(system)),
     }
 }

@@ -19,6 +19,7 @@ cc = "=1.16.0"
 jack = { version = "=0.14.0", default-features = false, features = ["dynamic_loading"] }
 libloading = "=0.9.1"
 overseer-alsa-sys = { path = "crates/overseer-alsa-sys" }
+overseer-asio-sys = { path = "crates/overseer-asio-sys" }
 overseer-jack-sys = { path = "crates/overseer-jack-sys" }
 overseer-pipewire-sys = { path = "crates/overseer-pipewire-sys" }
 wasapi = "=0.29.0"

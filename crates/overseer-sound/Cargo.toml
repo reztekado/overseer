@@ -15,8 +15,12 @@ overseer-jack-sys.workspace = true
 overseer-pipewire-sys.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+overseer-asio-sys.workspace = true
 wasapi.workspace = true
 windows-core.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+overseer-asio-sys = { workspace = true, features = ["simulated"] }
 
 [lints]
 workspace = true
