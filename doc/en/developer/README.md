@@ -87,6 +87,26 @@ A receiver implements the trait `Receiver` in `crates/overseer-input/src/receive
 
 `RecordedReceiver` reads a file with 8-bit samples or a calculated signal. `overseer_sim::radio` calculates FM stations with known values. Use calculated signals for the tests. Do not add recordings of real stations to the repository.
 
+`RtlSdrReceiver` uses the RTL-SDR dongles. The tests use a simulated dongle, with the Cargo feature `simulated`. `cargo xtask test` switches it on. To do a test with a real dongle, use this command with the frequency of a strong station in MHz:
+
+```
+cargo run --release -p overseer-input --example rtlsdr_test -- 104.5
+```
+
+On Windows, the dongle must have the USB driver WinUSB. Each user installs it with the tool Zadig.
+
+The first stage of the FM receiver is `overseer_dsp::decimate`. It selects the station and divides the sample rate by 5. `overseer_dsp::converter` measures the level and the overload of the 8-bit converter. After a gap, call `restart` before you process the next block.
+
+## Fast code
+
+1. Write a simple and correct reference version for the tests first.
+2. To use the best processor instructions, implement `overseer_cpu::Kernel`, and start it with `Instructions::best()`. Write `#[inline(always)]` before `run` and before the functions that it calls in its loops.
+3. Compare the results of all `Instructions::available()` in a test. They must agree in each bit.
+
+## C libraries
+
+The source code of each C library is in the folder `vendor` of its `-sys` crate, without changes. The folder `native` contains the versions, the checksums and the options, and the steps to change a version. The checks on GitHub refuse a changed file. If a library needs a different behaviour, write an adapter outside the folder `vendor`.
+
 ## Add a crate
 
 The project owner must approve each crate from other persons before you use it. This rule also applies to the crates that it brings in.

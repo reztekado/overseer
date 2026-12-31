@@ -1,4 +1,4 @@
-<!-- en: 436b634657a26a08 -->
+<!-- en: 1e565ac904936ac6 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -87,6 +87,26 @@ Um receptor implementa o trait `Receiver` em `crates/overseer-input/src/receiver
 - Não corrija o erro do cristal no driver. As medições usam `Settings::corrected`.
 
 O `RecordedReceiver` lê um arquivo com amostras de 8 bits ou um sinal calculado. O `overseer_sim::radio` calcula estações FM com valores conhecidos. Use sinais calculados nos testes. Não adicione gravações de estações reais ao repositório.
+
+O `RtlSdrReceiver` usa os dongles RTL-SDR. Os testes usam um dongle simulado, com o recurso `simulated` do Cargo. O `cargo xtask test` ativa esse recurso. Para fazer um teste com um dongle real, use este comando com a frequência de uma estação forte em MHz:
+
+```
+cargo run --release -p overseer-input --example rtlsdr_test -- 104.5
+```
+
+No Windows, o dongle deve ter o driver USB WinUSB. Cada usuário instala esse driver com a ferramenta Zadig.
+
+O primeiro estágio do receptor FM é o `overseer_dsp::decimate`. Ele seleciona a estação e divide a taxa de amostragem por 5. O `overseer_dsp::converter` mede o nível e a sobrecarga do conversor de 8 bits. Depois de uma lacuna, chame `restart` antes de processar o próximo bloco.
+
+## Código rápido
+
+1. Escreva primeiro uma versão de referência simples e correta para os testes.
+2. Para usar as melhores instruções do processador, implemente o `overseer_cpu::Kernel` e inicie-o com `Instructions::best()`. Escreva `#[inline(always)]` antes de `run` e antes das funções que ela chama nos seus laços.
+3. Compare em um teste os resultados de todas as `Instructions::available()`. Eles devem ser iguais em cada bit.
+
+## Bibliotecas C
+
+O código-fonte de cada biblioteca C está na pasta `vendor` do seu crate `-sys`, sem alterações. A pasta `native` contém as versões, as somas de verificação e as opções, e os passos para mudar uma versão. As verificações no GitHub recusam um arquivo alterado. Se uma biblioteca precisar de um comportamento diferente, escreva um adaptador fora da pasta `vendor`.
 
 ## Adicione um crate
 

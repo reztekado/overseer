@@ -14,7 +14,7 @@ publish = false
 # The versions of all crates that overseer uses go here. The project owner must
 # approve each crate from other persons before you add it. Refer to deny.toml.
 [workspace.dependencies]
-cc = "1.16.0"
+cc = "=1.16.0"
 overseer-pipewire-sys = { path = "crates/overseer-pipewire-sys" }
 
 # All crates use these lints, but not overseer-cpu and the crates with a name

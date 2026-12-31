@@ -14,13 +14,16 @@
 //! - **No hidden loss.** If samples are missing, the next block tells how many.
 //!   See [`Gap`].
 
+mod clock;
 mod queue;
 mod recorded;
+mod rtlsdr;
 
 use std::fmt;
 
 pub use queue::{Block, BlockReader, BlockWriter, End, Finish, Gap, Samples, queue};
 pub use recorded::RecordedReceiver;
+pub use rtlsdr::{Dongle, RtlSdrReceiver};
 
 /// A radio receiver that gives samples with an I and a Q part.
 pub trait Receiver: Send {
