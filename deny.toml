@@ -34,6 +34,7 @@ allow = [
     "overseer-rules",
     "overseer-server",
     "overseer-sim",
+    "overseer-sound",
     "rtlsdr-sys",
     "xtask",
     # Approved crates from other persons: none

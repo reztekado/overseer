@@ -54,7 +54,8 @@ You can also do one check at a time:
 | `crates/overseer-audio` | Loudness, true peak and audio quality |
 | `crates/overseer-fm` | MPX, pilot, stereo and RDS |
 | `crates/overseer-rules` | Reads the limits, and compares the measurements with them |
-| `crates/overseer-input` | Streams, files, receivers and sound cards |
+| `crates/overseer-input` | Streams, files and receivers |
+| `crates/overseer-sound` | Sound cards. Refer to [Sound cards](sound-cards.md) |
 | `crates/overseer-report` | JSON and PDF reports |
 | `crates/overseer-server` | Web page and alarms |
 | `crates/overseer-sim` | Test signals with known values |

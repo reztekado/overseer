@@ -1,4 +1,4 @@
-<!-- en: 539b2c4b796b98ee -->
+<!-- en: 34f75fc6d87aeec6 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -55,7 +55,8 @@ Você também pode fazer uma verificação de cada vez:
 | `crates/overseer-audio` | Loudness, true peak e qualidade de áudio |
 | `crates/overseer-fm` | MPX, piloto, estéreo e RDS |
 | `crates/overseer-rules` | Lê os limites e compara as medições com eles |
-| `crates/overseer-input` | Streams, arquivos, receptores e placas de som |
+| `crates/overseer-input` | Streams, arquivos e receptores |
+| `crates/overseer-sound` | Placas de som. Consulte [Placas de som](sound-cards.md) |
 | `crates/overseer-report` | Relatórios em JSON e PDF |
 | `crates/overseer-server` | Página web e alarmes |
 | `crates/overseer-sim` | Sinais de teste com valores conhecidos |
