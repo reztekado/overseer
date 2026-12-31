@@ -15,3 +15,9 @@ Always write the name in lowercase: overseer.
 | `favicon.ico` | Browser icon with 16, 32, and 48 pixel sizes |
 
 Use the `black` files on light backgrounds and the `white` files on dark backgrounds. The black color is `#0c0d0e`.
+
+## Metadata
+
+Each file contains the owner, the copyright notice, and the address of this repository. The PNG and SVG files also contain signed Content Credentials from Claude.
+
+If you edit, compress, or convert a file, this metadata can be lost, or the signature can become invalid.
