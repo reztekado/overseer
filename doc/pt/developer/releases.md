@@ -1,9 +1,18 @@
-<!-- en: 2cec49582f521bda -->
-# Lançamentos
+<!-- en: 206fbc10ed72382d -->
+# Branches e lançamentos
 
-Ainda não há um lançamento do overseer. Esta página contém as regras para o branch `release`. Os passos para publicar os arquivos virão com o primeiro lançamento.
+Esta página contém as regras para os branches. Ainda não há um lançamento do overseer. Os passos para publicar os arquivos virão com o primeiro lançamento.
 
-## Os dois branches
+## Mantenha poucos branches
+
+- Somente `main` e `release` são permanentes.
+- Cada outro branch é para um pull request aberto, e um pull request tem um só assunto.
+- Dê ao branch um nome que mostre o assunto, por exemplo `sound-card-interface`. Um branch criado por uma ferramenta automática pode ter outro nome, mas o pull request dele deve ter um título claro.
+- Apague o branch depois do merge, ou quando fechar o pull request dele. O GitHub guarda o pull request e os commits, e o botão "Restore branch" traz o branch de volta.
+
+O GitHub pode apagar cada branch automaticamente depois de um merge. O dono do projeto configura isso uma vez, no site do GitHub: abra o repositório, selecione "Settings", vá até "Pull Requests" na página "General" e selecione "Automatically delete head branches". Essa configuração não apaga o branch de um pull request fechado sem merge.
+
+## Os dois branches permanentes
 
 | Branch | Uso | Cache |
 |---|---|---|

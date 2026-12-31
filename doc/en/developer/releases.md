@@ -1,8 +1,17 @@
-# Releases
+# Branches and releases
 
-There is no release of overseer yet. This page gives the rules for the `release` branch. The steps that publish the files will come with the first release.
+This page gives the rules for the branches. There is no release of overseer yet. The steps that publish the files will come with the first release.
 
-## The two branches
+## Keep the number of branches small
+
+- Only `main` and `release` are permanent.
+- Each other branch is for one open pull request, and one pull request has one subject.
+- Give the branch a name that shows its subject, for example `sound-card-interface`. A branch that an automatic tool makes can have a different name, but its pull request must have a clear title.
+- Delete the branch after the merge, or when you close its pull request. GitHub keeps the pull request and its commits, and the button "Restore branch" brings the branch back.
+
+GitHub can delete each branch automatically after a merge. The project owner sets this one time, on the GitHub website: open the repository, select "Settings", go to "Pull Requests" on the "General" page, and select "Automatically delete head branches". This setting does not delete the branch of a pull request that you close without a merge.
+
+## The two permanent branches
 
 | Branch | Use | Cache |
 |---|---|---|
