@@ -21,6 +21,8 @@ allow = [
     # rtlsdr-sys: the RTL-SDR driver and libusb
     "GPL-2.0-or-later",
     "LGPL-2.1-or-later",
+    # overseer-asio-sys: three files of the Steinberg ASIO SDK
+    "GPL-3.0-only",
 ]
 
 [bans]
@@ -43,6 +45,7 @@ allow = [
     "mpg123-sys",
     "overseer",
     "overseer-alsa-sys",
+    "overseer-asio-sys",
     "overseer-audio",
     "overseer-cpu",
     "overseer-dsp",

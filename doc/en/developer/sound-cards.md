@@ -10,7 +10,7 @@ The crate `overseer-sound` gives the samples of a sound card to the measurements
 | PipeWire on Fedora | Ready. Tested on Fedora with a Behringer UMC202HD at 192 kHz for 10 seconds |
 | JACK on Fedora | Ready. Tested with a virtual sound card. Not tested with a real one |
 | WASAPI on Windows, exclusive and shared mode | Ready. Tested with Wine and a virtual device. Not tested on Windows with a real card |
-| ASIO on Windows | Not started |
+| ASIO on Windows | Ready. Tested with a simulated driver, and in Wine with the example driver of Steinberg. Not tested on Windows with a real card |
 | ALSA on Fedora, recording only | Ready. Tested with a virtual device. Not tested with a real card |
 
 The crate has only inputs now. Outputs, for listening, come later.
@@ -116,6 +116,36 @@ Two Windows settings can prevent the recording, and the error message names them
 
 The recording of the audio that other programs play (loopback) is not there yet.
 
+## ASIO
+
+ASIO is a registered trademark of Steinberg Media Technologies GmbH.
+
+`overseer-asio-sys` contains a small C++ adapter and three interface files of the Steinberg SDK. Refer to `native/asio.md` for the licence. The driver comes from the maker of the sound card. overseer finds the drivers in the Windows registry.
+
+- The address contains the name of the driver, for example `audio:asio:Driver name`. A device is one driver, with all its inputs.
+- The path is always `Direct`, because Windows is not in it. Some drivers have a mixer or a level control in their own panel. overseer cannot see it, so the user must set it to the direct input.
+- overseer selects the rate and reads it back. A rate that the driver does not have is an error.
+- The driver selects the sample format. overseer reads integers with 16, 24 and 32 bits, also 24 bits in the low part of 32 bits, and 32-bit floating point.
+- Many drivers put 24 bits in 32 bits, and ASIO does not tell it. Then the number of bits of the card is not known.
+- overseer uses the block size that the driver prefers.
+
+ASIO drivers do not know which program calls them, so only one driver can be open in a process. A second one gives an error. Many drivers also permit only one program at a time, and overseer shows the message of the driver.
+
+To show the devices, overseer must open each driver for a short time. If a driver does not open, the list shows the reason.
+
+A thread of the driver gives the samples, and the adapter copies them. A different thread of overseer opens the driver and does its requests:
+
+| Message of the driver | What overseer does |
+|---|---|
+| The position jumps | Reports a gap with the exact size |
+| Overload, but the position does not jump | Reports a gap with a size that is not known |
+| Reset or resync, for example after a change in the panel | Opens the driver again, and reports a gap with a size that is not known |
+| The driver does not open again | Ends the stream with `Removed` |
+| A different rate | Ends the stream with `RateChanged` |
+| No clock | Ends the stream with `Failed(-995)` |
+
+If a driver stops without a message, overseer gets no more samples, and `InputStream::read` gives `Timeout`.
+
 ## ALSA
 
 ALSA is for a computer without a sound server, for example a Raspberry Pi without a desktop. This connection is small, and new functions go into the PipeWire connection.
@@ -163,6 +193,8 @@ This thread has a strict time limit. In it, do not:
 `cargo xtask test-jack` tests the JACK connection in the same way. It starts a JACK server with a virtual sound card at 48 kHz and 192 kHz, and then the JACK interface of PipeWire. A program in the test supplies known samples, and also makes losses and changes the connections. On Fedora, it also needs the packages `jack-audio-connection-kit` and `pipewire-jack-audio-connection-kit-libs`.
 
 `cargo xtask test-alsa` tests the ALSA connection. The ALSA library reads a file with known samples, and the test compares each of them at 48 kHz and 192 kHz in four formats. This virtual device cannot lose samples and cannot be removed. Thus a simulated card in the usual tests does that. The list of the cards also needs a real card. On Fedora, the test needs the package `alsa-lib`.
+
+`tests/asio.rs` tests the ASIO connection on Windows, with a simulated driver in the crate `overseer-asio-sys`. It compares each sample in five formats, and it makes losses, a reset, a removal and a change of the rate. The simulated driver changes the registry only for the test program. It does not use the Windows function that opens a driver. We tested this function in Wine, with the example driver of the Steinberg SDK.
 
 There is no automatic test of WASAPI with samples, because GitHub has only Windows computers without a sound device. The tests there only make sure that the Windows functions answer. To test the samples without Windows, we used the Windows version of the test in Wine, with a virtual device of PulseAudio. Wine is not Windows, so this does not replace a test on Windows 10 and 11.
 

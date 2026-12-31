@@ -1,4 +1,4 @@
-<!-- en: fd58dab5d3cad9c7 -->
+<!-- en: 9c7c5605cd60dc58 -->
 # Placas de som
 
 O crate `overseer-sound` entrega as amostras de uma placa de som às medições. Ele tem uma única interface para todos os sistemas de som. Por isso, as medições não sabem qual deles está em uso.
@@ -11,7 +11,7 @@ O crate `overseer-sound` entrega as amostras de uma placa de som às medições.
 | PipeWire no Fedora | Pronto. Testado no Fedora com uma Behringer UMC202HD em 192 kHz por 10 segundos |
 | JACK no Fedora | Pronto. Testado com uma placa de som virtual. Não testado com uma placa real |
 | WASAPI no Windows, modos exclusivo e compartilhado | Pronto. Testado com o Wine e um dispositivo virtual. Não testado no Windows com uma placa real |
-| ASIO no Windows | Não iniciado |
+| ASIO no Windows | Pronto. Testado com um driver simulado e, no Wine, com o driver de exemplo da Steinberg. Não testado no Windows com uma placa real |
 | ALSA no Fedora, somente gravação | Pronto. Testado com um dispositivo virtual. Não testado com uma placa real |
 
 Por enquanto, o crate tem somente entradas. As saídas, para escuta, virão depois.
@@ -117,6 +117,36 @@ Duas configurações do Windows podem impedir a gravação, e a mensagem de erro
 
 A gravação do áudio que outros programas reproduzem (loopback) ainda não existe.
 
+## ASIO
+
+ASIO é uma marca registrada da Steinberg Media Technologies GmbH.
+
+O `overseer-asio-sys` contém um pequeno adaptador em C++ e três arquivos de interface do SDK da Steinberg. Consulte `native/asio.md` para ver a licença. O driver vem do fabricante da placa de som. O overseer encontra os drivers no registro do Windows.
+
+- O endereço contém o nome do driver, por exemplo `audio:asio:Nome do driver`. Um dispositivo é um driver, com todas as suas entradas.
+- O caminho é sempre `Direct`, porque o Windows não está nele. Alguns drivers têm um mixer ou um controle de nível no próprio painel. O overseer não consegue vê-lo. Por isso, o usuário deve ajustá-lo para a entrada direta.
+- O overseer seleciona a taxa e a lê de volta. Uma taxa que o driver não tem é um erro.
+- O driver seleciona o formato das amostras. O overseer lê inteiros de 16, 24 e 32 bits, também 24 bits na parte baixa de 32 bits, e ponto flutuante de 32 bits.
+- Muitos drivers colocam 24 bits em 32 bits, e o ASIO não informa isso. Nesse caso, o número de bits da placa não é conhecido.
+- O overseer usa o tamanho de bloco que o driver prefere.
+
+Os drivers ASIO não sabem qual programa os chama. Por isso, somente um driver pode estar aberto em um processo. Um segundo driver causa um erro. Muitos drivers também permitem somente um programa por vez, e o overseer mostra a mensagem do driver.
+
+Para mostrar os dispositivos, o overseer precisa abrir cada driver por um curto tempo. Se um driver não abre, a lista mostra o motivo.
+
+Uma thread do driver entrega as amostras, e o adaptador as copia. Outra thread, do overseer, abre o driver e atende aos pedidos dele:
+
+| Mensagem do driver | O que o overseer faz |
+|---|---|
+| A posição salta | Informa uma lacuna com o tamanho exato |
+| Sobrecarga, mas a posição não salta | Informa uma lacuna com tamanho desconhecido |
+| Reset ou resync, por exemplo depois de uma alteração no painel | Abre o driver novamente e informa uma lacuna com tamanho desconhecido |
+| O driver não abre novamente | Termina o stream com `Removed` |
+| Uma taxa diferente | Termina o stream com `RateChanged` |
+| Sem relógio | Termina o stream com `Failed(-995)` |
+
+Se um driver para sem uma mensagem, o overseer não recebe mais amostras, e `InputStream::read` retorna `Timeout`.
+
 ## ALSA
 
 O ALSA é para um computador sem servidor de som, por exemplo um Raspberry Pi sem ambiente gráfico. Esta conexão é pequena, e as funções novas vão para a conexão com o PipeWire.
@@ -164,6 +194,8 @@ O `queue::Writer` segue estas regras. O leitor procura novas amostras a cada 5 m
 `cargo xtask test-jack` testa a conexão com o JACK da mesma maneira. Ele inicia um servidor JACK com uma placa de som virtual em 48 kHz e 192 kHz e, depois, a interface JACK do PipeWire. Um programa do teste fornece amostras conhecidas, e também causa perdas e altera as conexões. No Fedora, ele também precisa dos pacotes `jack-audio-connection-kit` e `pipewire-jack-audio-connection-kit-libs`.
 
 `cargo xtask test-alsa` testa a conexão com o ALSA. A biblioteca do ALSA lê um arquivo com amostras conhecidas, e o teste compara cada uma delas em 48 kHz e 192 kHz, em quatro formatos. Esse dispositivo virtual não pode perder amostras nem ser removido. Por isso, uma placa simulada nos testes comuns faz isso. A lista das placas também precisa de uma placa real. No Fedora, o teste precisa do pacote `alsa-lib`.
+
+`tests/asio.rs` testa a conexão com o ASIO no Windows, com um driver simulado no crate `overseer-asio-sys`. Ele compara cada amostra em cinco formatos e causa perdas, um reset, uma remoção e uma mudança de taxa. O driver simulado altera o registro somente para o programa de teste. Ele não usa a função do Windows que abre um driver. Testamos essa função no Wine, com o driver de exemplo do SDK da Steinberg.
 
 Não há um teste automático do WASAPI com amostras, porque o GitHub só tem computadores Windows sem dispositivo de som. Lá, os testes apenas confirmam que as funções do Windows respondem. Para testar as amostras sem o Windows, usamos a versão para Windows do teste no Wine, com um dispositivo virtual do PulseAudio. O Wine não é o Windows. Por isso, isso não substitui um teste no Windows 10 e no Windows 11.
 

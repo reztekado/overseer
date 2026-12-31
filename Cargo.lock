@@ -124,6 +124,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "overseer-asio-sys"
+version = "0.0.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "overseer-audio"
 version = "0.0.0"
 
@@ -188,6 +195,7 @@ version = "0.0.0"
 dependencies = [
  "jack",
  "overseer-alsa-sys",
+ "overseer-asio-sys",
  "overseer-jack-sys",
  "overseer-pipewire-sys",
  "wasapi",

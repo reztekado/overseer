@@ -195,7 +195,7 @@ impl Writer {
     /// it is higher than expected, the frames between are lost. If it is lower,
     /// the counter started again, and the size of the gap is not known.
     pub fn write(&mut self, bytes: &[u8], device_position: Option<u64>, time_ns: Option<u64>) {
-        let frame_bytes = self.layout.bytes() * usize::from(self.channels);
+        let frame_bytes = self.frame_bytes();
         let frames = bytes.len() / frame_bytes;
         self.compare_position(device_position, frames as u64);
         if frames > 0 {
@@ -222,6 +222,16 @@ impl Writer {
     pub fn has_room(&self, frames: usize) -> bool {
         // One record more, for a gap that comes together with the block.
         self.room_for(frames * usize::from(self.channels), 2)
+    }
+
+    /// The layout of the samples that this queue expects.
+    pub fn layout(&self) -> Layout {
+        self.layout
+    }
+
+    /// The number of bytes of one frame.
+    pub fn frame_bytes(&self) -> usize {
+        self.layout.bytes() * usize::from(self.channels)
     }
 
     fn compare_position(&mut self, now: Option<u64>, frames: u64) {
