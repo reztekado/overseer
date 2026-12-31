@@ -19,6 +19,10 @@ cc = "=1.16.0"
 jack = { version = "=0.14.0", default-features = false, features = ["dynamic_loading"] }
 overseer-jack-sys = { path = "crates/overseer-jack-sys" }
 overseer-pipewire-sys = { path = "crates/overseer-pipewire-sys" }
+wasapi = "=0.29.0"
+# Only to start the Windows functions that WASAPI needs. It has the version of
+# the crate wasapi.
+windows-core = "=0.101.0"
 
 # All crates use these lints, but not overseer-cpu and the crates with a name
 # that ends in -sys, because these can contain unsafe code.

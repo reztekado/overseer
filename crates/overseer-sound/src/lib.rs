@@ -15,7 +15,7 @@
 //! 3. The block converts one channel to floating point, with no change of the
 //!    value.
 //!
-//! This version has PipeWire and JACK on Linux, and the [`simulated`] system, which has no
+//! This version has PipeWire and JACK on Linux, WASAPI on Windows, and the [`simulated`] system, which has no
 //! real device and is for tests.
 
 mod address;
@@ -30,6 +30,8 @@ pub mod queue;
 mod sample;
 pub mod simulated;
 mod stream;
+#[cfg(windows)]
+pub mod wasapi;
 
 pub use address::{Address, System};
 pub use block::Block;

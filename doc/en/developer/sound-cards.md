@@ -9,7 +9,8 @@ The crate `overseer-sound` gives the samples of a sound card to the measurements
 | Simulated device, for tests | Ready |
 | PipeWire on Fedora | Ready. Tested on Fedora with a Behringer UMC202HD at 192 kHz for 10 seconds |
 | JACK on Fedora | Ready. Tested with a virtual sound card. Not tested with a real one |
-| WASAPI and ASIO on Windows | Not started |
+| WASAPI on Windows, exclusive and shared mode | Ready. Tested with Wine and a virtual device. Not tested on Windows with a real card |
+| ASIO on Windows | Not started |
 | ALSA on Fedora, recording only | Not started |
 
 The crate has only inputs now. Outputs, for listening, come later.
@@ -90,6 +91,31 @@ If overseer itself is too late, the size of a gap is exact. If the card loses sa
 
 If a port is disconnected, or its program stops, the stream ends with `Removed`. This also occurs when a program uses the "freewheel" mode of JACK. If the server stops, the stream ends with `Stopped`.
 
+## WASAPI
+
+The crate `wasapi` calls the Windows functions, so overseer needs no unsafe code here. The caller selects one of two modes, and overseer never changes it.
+
+| Subject | Exclusive mode | Shared mode |
+|---|---|---|
+| Path | `Direct` | `SystemMixer` |
+| Samples | The integers of the driver, without the Windows mixer | 32-bit floating point from the Windows mixer |
+| Rate | The one of the request, if the driver has it | The one in the Windows settings. A different request is an error |
+| Other programs | Cannot use the device | Can use the device |
+
+In exclusive mode, overseer selects the format of the driver with the most bits. If the driver puts 24 bits in 32 bits, Windows uses the high part.
+
+In shared mode, overseer asks for no conversion, and for no effects if the device permits it.
+
+A thread of overseer looks for new samples each 10 ms. Windows keeps the samples of 200 ms, or less if the driver does not have so much memory. overseer does not let Windows wake the thread, because some USB devices have problems with that.
+
+Windows gives the position of each block and a flag for a gap. The size of a gap is exact if the position jumps. If there is only the flag, or if the driver gives no position, the size is not known.
+
+If the device is not there any more, the stream ends with `Removed`. If the user changes the rate in the Windows settings in shared mode, it ends with `RateChanged`.
+
+Two Windows settings can prevent the recording, and the error message names them: the permission for exclusive mode in the properties of the device, and the access of desktop apps to the microphone.
+
+The recording of the audio that other programs play (loopback) is not there yet.
+
 ## Rules for the thread of the sound system
 
 This thread has a strict time limit. In it, do not:
@@ -119,10 +145,12 @@ This thread has a strict time limit. In it, do not:
 
 `cargo xtask test-jack` tests the JACK connection in the same way. It starts a JACK server with a virtual sound card at 48 kHz and 192 kHz, and then the JACK interface of PipeWire. A program in the test supplies known samples, and also makes losses and changes the connections. On Fedora, it also needs the packages `jack-audio-connection-kit` and `pipewire-jack-audio-connection-kit-libs`.
 
+There is no automatic test of WASAPI with samples, because GitHub has only Windows computers without a sound device. The tests there only make sure that the Windows functions answer. To test the samples without Windows, we used the Windows version of the test in Wine, with a virtual device of PulseAudio. Wine is not Windows, so this does not replace a test on Windows 10 and 11.
+
 The computers of GitHub have no sound card. Thus each real sound system also needs a test by a person with a real card. For this test, use the example program:
 
 ```
 cargo run --release --package overseer-sound --example sound-card-test
 ```
 
-Without more words, it shows the devices. With the address of a device after `--`, it records the device and shows the path, the gaps, the clock and the level.
+Without more words, it shows the devices. With the number or the address of a device after `--`, it records the device and shows the path, the gaps, the clock and the level.

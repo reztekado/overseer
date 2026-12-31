@@ -13,5 +13,9 @@ jack.workspace = true
 overseer-jack-sys.workspace = true
 overseer-pipewire-sys.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+wasapi.workspace = true
+windows-core.workspace = true
+
 [lints]
 workspace = true

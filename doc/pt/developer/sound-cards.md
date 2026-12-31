@@ -1,4 +1,4 @@
-<!-- en: 5c59a39859cc191c -->
+<!-- en: 20972a8d2477af7d -->
 # Placas de som
 
 O crate `overseer-sound` entrega as amostras de uma placa de som às medições. Ele tem uma única interface para todos os sistemas de som. Por isso, as medições não sabem qual deles está em uso.
@@ -10,7 +10,8 @@ O crate `overseer-sound` entrega as amostras de uma placa de som às medições.
 | Dispositivo simulado, para testes | Pronto |
 | PipeWire no Fedora | Pronto. Testado no Fedora com uma Behringer UMC202HD em 192 kHz por 10 segundos |
 | JACK no Fedora | Pronto. Testado com uma placa de som virtual. Não testado com uma placa real |
-| WASAPI e ASIO no Windows | Não iniciado |
+| WASAPI no Windows, modos exclusivo e compartilhado | Pronto. Testado com o Wine e um dispositivo virtual. Não testado no Windows com uma placa real |
+| ASIO no Windows | Não iniciado |
 | ALSA no Fedora, somente gravação | Não iniciado |
 
 Por enquanto, o crate tem somente entradas. As saídas, para escuta, virão depois.
@@ -91,6 +92,31 @@ Se o próprio overseer se atrasar, o tamanho de uma lacuna é exato. Se a placa 
 
 Se uma porta for desconectada, ou se o programa dela parar, o stream termina com `Removed`. Isso também ocorre quando um programa usa o modo "freewheel" do JACK. Se o servidor parar, o stream termina com `Stopped`.
 
+## WASAPI
+
+O crate `wasapi` chama as funções do Windows. Por isso, o overseer não precisa de código `unsafe` aqui. Quem chama seleciona um dos dois modos, e o overseer nunca o altera.
+
+| Assunto | Modo exclusivo | Modo compartilhado |
+|---|---|---|
+| Caminho | `Direct` | `SystemMixer` |
+| Amostras | Os números inteiros do driver, sem o mixer do Windows | Ponto flutuante de 32 bits do mixer do Windows |
+| Taxa | A taxa solicitada, se o driver a tiver | A taxa das configurações do Windows. Uma solicitação diferente é um erro |
+| Outros programas | Não podem usar o dispositivo | Podem usar o dispositivo |
+
+No modo exclusivo, o overseer seleciona o formato do driver com mais bits. Se o driver coloca 24 bits em 32 bits, o Windows usa a parte alta.
+
+No modo compartilhado, o overseer pede que não haja conversão e, se o dispositivo permitir, que não haja efeitos.
+
+Uma thread do overseer procura novas amostras a cada 10 ms. O Windows guarda as amostras de 200 ms, ou menos, se o driver não tiver tanta memória. O overseer não deixa o Windows acordar a thread, porque alguns dispositivos USB têm problemas com isso.
+
+O Windows informa a posição de cada bloco e um sinal de lacuna. O tamanho de uma lacuna é exato se a posição salta. Se houver somente o sinal, ou se o driver não informar a posição, o tamanho é desconhecido.
+
+Se o dispositivo não estiver mais presente, o stream termina com `Removed`. Se o usuário mudar a taxa nas configurações do Windows no modo compartilhado, ele termina com `RateChanged`.
+
+Duas configurações do Windows podem impedir a gravação, e a mensagem de erro informa quais são: a permissão para o modo exclusivo nas propriedades do dispositivo e o acesso de aplicativos da área de trabalho ao microfone.
+
+A gravação do áudio que outros programas reproduzem (loopback) ainda não existe.
+
 ## Regras para a thread do sistema de som
 
 Esta thread tem um limite de tempo rigoroso. Nela, não:
@@ -120,10 +146,12 @@ O `queue::Writer` segue estas regras. O leitor procura novas amostras a cada 5 m
 
 `cargo xtask test-jack` testa a conexão com o JACK da mesma maneira. Ele inicia um servidor JACK com uma placa de som virtual em 48 kHz e 192 kHz e, depois, a interface JACK do PipeWire. Um programa do teste fornece amostras conhecidas, e também causa perdas e altera as conexões. No Fedora, ele também precisa dos pacotes `jack-audio-connection-kit` e `pipewire-jack-audio-connection-kit-libs`.
 
+Não há um teste automático do WASAPI com amostras, porque o GitHub só tem computadores Windows sem dispositivo de som. Lá, os testes apenas confirmam que as funções do Windows respondem. Para testar as amostras sem o Windows, usamos a versão para Windows do teste no Wine, com um dispositivo virtual do PulseAudio. O Wine não é o Windows. Por isso, isso não substitui um teste no Windows 10 e no Windows 11.
+
 Os computadores do GitHub não têm placa de som. Por isso, cada sistema de som real também precisa de um teste feito por uma pessoa com uma placa real. Para esse teste, use o programa de exemplo:
 
 ```
 cargo run --release --package overseer-sound --example sound-card-test
 ```
 
-Sem outras palavras, ele mostra os dispositivos. Com o endereço de um dispositivo depois de `--`, ele grava o dispositivo e mostra o caminho, as lacunas, o relógio e o nível.
+Sem outras palavras, ele mostra os dispositivos. Com o número ou o endereço de um dispositivo depois de `--`, ele grava o dispositivo e mostra o caminho, as lacunas, o relógio e o nível.
