@@ -1,5 +1,29 @@
 # native
 
-This folder will contain the version, the checksum and the build options of each C library that overseer uses. The source code of the libraries is not here.
+This folder contains the version, the checksums and the build options of each C library that overseer uses.
 
-There are no libraries yet.
+The source code of a library is in the folder `vendor` of its `-sys` crate. We do not change these files. The file `SHA256SUMS` contains the checksum of each one. To compare them on Linux, use this command in the main folder:
+
+```
+sha256sum --check --strict native/SHA256SUMS
+```
+
+The checks on GitHub do the same comparison.
+
+| Library | Version | Licence | Crate | Details |
+|---|---|---|---|---|
+| Osmocom rtl-sdr | 2.0.3 | GPL-2.0-or-later | `rtlsdr-sys` | [rtlsdr.md](rtlsdr.md) |
+| libusb | 1.0.30 | LGPL-2.1-or-later | `rtlsdr-sys` | [rtlsdr.md](rtlsdr.md) |
+
+## Change the version of a library
+
+1. Get the new version from the address in its page.
+2. Replace the files in the folder `vendor`. Do not change them.
+3. Correct the version, the commit and the checksum in the page and in the table above.
+4. Make the list of checksums again:
+
+   ```
+   find crates/*/vendor -type f | LC_ALL=C sort | xargs sha256sum > native/SHA256SUMS
+   ```
+
+5. Do all the checks, and do the test with a real device.

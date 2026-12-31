@@ -4,9 +4,18 @@ description = "Interface to the RTL-SDR C library"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+# This crate contains the source code of the RTL-SDR driver and of libusb.
+license = "AGPL-3.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later"
 repository.workspace = true
 publish.workspace = true
+links = "overseer_rtlsdr"
+
+[features]
+# Only for tests: a simulated USB bus with dongles.
+simulated = []
+
+[build-dependencies]
+cc.workspace = true
 
 # This crate can contain unsafe code, because it calls a C library.
 # Thus it does not use the lints of the workspace, which refuse unsafe code.

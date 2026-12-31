@@ -8,6 +8,13 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# Only for tests: a simulated USB bus with RTL-SDR dongles.
+simulated = ["rtlsdr-sys/simulated"]
+
+[dependencies]
+rtlsdr-sys = { path = "../rtlsdr-sys" }
+
 [dev-dependencies]
 overseer-sim = { path = "../overseer-sim" }
 
