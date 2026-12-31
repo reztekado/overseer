@@ -1,4 +1,4 @@
-<!-- en: afbbc6b98954a6b2 -->
+<!-- en: 539b2c4b796b98ee -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -95,15 +95,14 @@ Para um novo crate do overseer, adicione o nome dele a `deny.toml`. Se ele não 
 
 ## O cache no GitHub
 
-As verificações de um pull request guardam crates compilados em um cache. Um cache antigo nunca pode alterar um resultado. Por isso, siga estas regras:
+As verificações guardam crates compilados em um cache. Um cache antigo nunca pode alterar um resultado. Por isso, siga estas regras:
 
 - O cache contém somente crates de terceiros. Os nossos crates são sempre compilados de novo. O Cargo compara as datas dos arquivos e, com um cache antigo, pode não perceber uma alteração no nosso código.
 - A chave contém o sistema, o tipo de processador, as versões do Rust e do compilador C, o `Cargo.lock`, todos os arquivos `Cargo.toml`, as configurações do Cargo, a pasta `native` e o workflow. Se um deles mudar, as verificações não usam o cache antigo.
 - Não adicione `restore-keys`. Eles permitem um cache antigo com uma chave diferente, e os arquivos antigos se acumulam.
-- Somente um pull request lê e grava um cache. O cache pertence a esse pull request, por isso a primeira execução não tem cache.
-- O branch main nunca lê nem grava um cache. Ele compila tudo de novo em cada execução, porque os lançamentos vêm dele.
+- Somente o branch main grava o cache.
 - Os pacotes do Fedora e a lista de problemas de segurança do cargo-deny nunca ficam no cache. Cada execução obtém esses dados de novo.
-- Uma biblioteca C compilada deve ter um cache próprio, com uma chave que contém a versão, a soma de verificação, as opções e a versão do compilador. Mas uma biblioteca AAC compilada nunca pode estar em um cache.
+- Uma biblioteca C compilada deve ter um cache próprio, com uma chave que contém a versão, a soma de verificação, as opções e a versão do compilador.
 - A compilação de um lançamento não pode usar um cache.
 
 O GitHub apaga um cache que nenhuma execução usou por 7 dias.

@@ -94,15 +94,14 @@ For a new crate of overseer, add its name to `deny.toml`. If it is not a `-sys` 
 
 ## The cache on GitHub
 
-The checks of a pull request keep compiled crates in a cache. An old cache must never change a result. Thus obey these rules:
+The checks keep compiled crates in a cache. An old cache must never change a result. Thus obey these rules:
 
 - The cache contains only crates from other persons. Our own crates are always compiled again. Cargo compares file times, and with an old cache it can miss a change in our code.
 - The key contains the system, the processor type, the versions of Rust and the C compiler, `Cargo.lock`, all the `Cargo.toml` files, the Cargo settings, `native`, and the workflow. If one of these changes, the checks do not use the old cache.
 - Do not add `restore-keys`. They permit an old cache with a different key, and old files then collect.
-- Only a pull request reads and writes a cache. The cache belongs to that pull request, so its first run has no cache.
-- The main branch never reads or writes a cache. It compiles everything again for each run, because the releases come from it.
+- Only the main branch writes the cache.
 - The packages from Fedora and the list of security problems for cargo-deny are never in the cache. Each run gets them again.
-- A compiled C library must have its own cache, with a key that contains its version, its checksum, its options and the compiler version. But a compiled AAC library must never be in a cache.
+- A compiled C library must have its own cache, with a key that contains its version, its checksum, its options and the compiler version.
 - The build of a release must not use a cache.
 
 GitHub deletes a cache that no run used for 7 days.
