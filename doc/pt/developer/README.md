@@ -1,4 +1,4 @@
-<!-- en: d74caa43df4bd3a3 -->
+<!-- en: 2dcdb7e68af0d572 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -86,6 +86,18 @@ Um receptor implementa o trait `Receiver` em `crates/overseer-input/src/receiver
 - Não corrija o erro do cristal no driver. As medições usam `Settings::corrected`.
 
 O `RecordedReceiver` lê um arquivo com amostras de 8 bits ou um sinal calculado. O `overseer_sim::radio` calcula estações FM com valores conhecidos. Use sinais calculados nos testes. Não adicione gravações de estações reais ao repositório.
+
+O `RtlSdrReceiver` usa os dongles RTL-SDR. Os testes usam um dongle simulado, com o recurso `simulated` do Cargo. O `cargo xtask test` ativa esse recurso. Para fazer um teste com um dongle real, use este comando com a frequência de uma estação forte em MHz:
+
+```
+cargo run --release -p overseer-input --example rtlsdr_test -- 104.5
+```
+
+No Windows, o dongle deve ter o driver USB WinUSB. Cada usuário instala esse driver com a ferramenta Zadig.
+
+## Bibliotecas C
+
+O código-fonte de cada biblioteca C está na pasta `vendor` do seu crate `-sys`, sem alterações. A pasta `native` contém as versões, as somas de verificação e as opções, e os passos para mudar uma versão. As verificações no GitHub recusam um arquivo alterado. Se uma biblioteca precisar de um comportamento diferente, escreva um adaptador fora da pasta `vendor`.
 
 ## Adicione um crate
 

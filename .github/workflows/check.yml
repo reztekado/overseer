@@ -74,6 +74,8 @@ jobs:
             cargo xtask docs
           fi
       - run: cargo xtask crates
+      - name: Make sure that the source code of the C libraries has no changes
+        run: sha256sum --check --strict --quiet native/SHA256SUMS
 
   changes:
     name: Find the type of change

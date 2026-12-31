@@ -1,3 +1,6 @@
 # The same line ends on Linux and Windows, so that the format check and
 # the document check give the same result on both systems.
 * text=auto eol=lf
+
+# The source code of other persons stays exactly as they published it.
+crates/*/vendor/** -text linguist-vendored
