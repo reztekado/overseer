@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! The build tool of overseer.
+//!
+//! It uses only the standard library, so that it compiles quickly.
+//! Start it with `cargo xtask <command>`.
+
+mod crates;
+mod docs;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+const USAGE: &str = "\
+Usage: cargo xtask <command>
+
+Commands:
+  check           Do all the checks below
+  format          Make sure that the code has the standard format
+  lint            Do the strict code check. Each warning is an error
+  test            Do the tests
+  docs            Compare the English and the Portuguese documents
+  docs --strict   As docs, but a page that is not current is an error
+  docs --accept   Record that all the Portuguese pages are current
+  crates          Check the crates, their licences and security problems";
+
+type Result<T = ()> = std::result::Result<T, String>;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(args: &[&str]) -> Result {
+    let root = root();
+    match args {
+        ["check"] => {
+            format(&root)?;
+            docs::check(&root, false)?;
+            crates::check(&root)?;
+            lint(&root)?;
+            test(&root)
+        }
+        ["format"] => format(&root),
+        ["lint"] => lint(&root),
+        ["test"] => test(&root),
+        ["docs"] => docs::check(&root, false),
+        ["docs", "--strict"] => docs::check(&root, true),
+        ["docs", "--accept"] => docs::accept(&root),
+        ["crates"] => crates::check(&root),
+        _ => Err(USAGE.to_owned()),
+    }
+}
+
+/// The main folder of the repository.
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("xtask is in a folder of the repository")
+        .to_owned()
+}
+
+fn format(root: &Path) -> Result {
+    cargo(root, &["fmt", "--all", "--check"])
+}
+
+fn lint(root: &Path) -> Result {
+    cargo(
+        root,
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--all-features",
+            "--locked",
+            "--",
+            "--deny",
+            "warnings",
+        ],
+    )
+}
+
+fn test(root: &Path) -> Result {
+    cargo(root, &["test", "--workspace", "--all-features", "--locked"])
+}
+
+/// Starts cargo in the main folder, and waits until it stops.
+fn cargo(root: &Path, args: &[&str]) -> Result {
+    let command = format!("cargo {}", args.join(" "));
+    println!("> {command}");
+    // Cargo sets CARGO to its own path when it starts xtask.
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let status = Command::new(cargo)
+        .args(args)
+        .current_dir(root)
+        .status()
+        .map_err(|error| format!("Cannot start {command}: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("This command found a problem: {command}"))
+    }
+}
+
+/// Reads a text file. The error message contains the path.
+fn read(path: &Path) -> Result<String> {
+    std::fs::read_to_string(path)
+        .map_err(|error| format!("Cannot read {}: {error}", path.display()))
+}
+
+/// The paths in a folder, in alphabetical order.
+fn list(folder: &Path) -> Result<Vec<PathBuf>> {
+    let error = |error| format!("Cannot read {}: {error}", folder.display());
+    let mut paths = std::fs::read_dir(folder)
+        .map_err(error)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<std::io::Result<Vec<_>>>()
+        .map_err(error)?;
+    paths.sort();
+    Ok(paths)
+}

@@ -1,0 +1,12 @@
+# User guide
+
+overseer will measure and analyze broadcast FM and internet audio streams. It will compare them with standards and rules, and it will give technical and subjective quality metrics.
+
+overseer has no functions yet, and there is no version to install. This guide will grow together with the program.
+
+## Target systems
+
+- Windows 10 and Windows 11
+- The Fedora versions that the Fedora project supports
+
+overseer will operate in the Linux terminal and in the Windows console. The graphical interface will be a web page, with Google Chrome as the main browser.

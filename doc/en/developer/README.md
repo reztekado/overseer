@@ -1,0 +1,99 @@
+# Developer guide
+
+## Prepare your computer
+
+1. Install Git.
+2. Install [rustup](https://rustup.rs/). On Windows, also install the C++ build tools that rustup recommends.
+3. Get the repository, and open a terminal in its main folder.
+4. Install the correct Rust version. The file `rust-toolchain.toml` contains its number:
+
+   ```
+   rustup toolchain install
+   ```
+
+5. Install cargo-deny. Use the version in `.github/workflows/check.yml`:
+
+   ```
+   cargo install --locked cargo-deny@0.22.3
+   ```
+
+To start the program, use `cargo run`.
+
+## Do the checks
+
+Before you propose a change, do all the checks:
+
+```
+cargo xtask check
+```
+
+The same checks operate on GitHub for each proposed change. The code check and the tests operate on Linux and on Windows. If you change only documents, GitHub does not compile the program.
+
+You can also do one check at a time:
+
+| Command | Task |
+|---|---|
+| `cargo xtask format` | Makes sure that the code has the standard format. To correct the format, use `cargo fmt --all` |
+| `cargo xtask lint` | Does the strict code check. Each Clippy warning is an error |
+| `cargo xtask test` | Does the tests |
+| `cargo xtask docs` | Compares the English and the Portuguese documents |
+| `cargo xtask crates` | Checks the crates, their licences and known security problems |
+
+## Folders
+
+| Folder | Contents |
+|---|---|
+| `crates/overseer` | The program: command line and start |
+| `crates/overseer-dsp` | Filters, spectrum and resampling |
+| `crates/overseer-audio` | Loudness, true peak and audio quality |
+| `crates/overseer-fm` | MPX, pilot, stereo and RDS |
+| `crates/overseer-rules` | Reads the limits, and compares the measurements with them |
+| `crates/overseer-input` | Streams, files, receivers and sound cards |
+| `crates/overseer-report` | JSON and PDF reports |
+| `crates/overseer-server` | Web page and alarms |
+| `crates/overseer-sim` | Test signals with known values |
+| `crates/*-sys` | One crate for each C library |
+| `rules` | The limits, one file for each standard and edition |
+| `native` | Version, checksum and options of each C library |
+| `web` | Files of the web page |
+| `doc/en`, `doc/pt` | The documents in English and in Portuguese |
+| `xtask` | The build tool |
+| `restricted` | The logo files, which have a different licence |
+
+## Rules for the code
+
+- The program uses the measurements. The measurements must not use the program, the server or the web page.
+- Only the crates with a name that ends in `-sys` can contain unsafe code. The compiler refuses it in all the other crates.
+- The program must compile without the `restricted` folder.
+- Each source file starts with the line `// SPDX-License-Identifier: AGPL-3.0-only`.
+
+## Add a crate
+
+The project owner must approve each crate from other persons before you use it. This rule also applies to the crates that it brings in.
+
+1. Find the latest version of the crate, its licence, and all the crates that it brings in.
+2. Ask the project owner for approval.
+3. After the approval, add the crate to `[workspace.dependencies]` in `Cargo.toml`.
+4. Add the approved names to the list in `deny.toml`. If necessary, add the licence. The licence must agree with AGPL-3.0-only.
+
+For a new crate of overseer, add its name to `deny.toml`. If its name does not end in `-sys`, its `Cargo.toml` must contain `[lints]` with `workspace = true`.
+
+## Change the versions of the tools
+
+- **Rust:** change `rust-toolchain.toml`, and `rust-version` in `Cargo.toml`.
+- **cargo-deny:** change the version and the checksum in `.github/workflows/check.yml`, and the version in this guide.
+- **GitHub actions:** change the commit and the version comment in `.github/workflows/check.yml`. The commit is exact, but a version tag can move. The project owner must approve each new version.
+
+## Change the documents
+
+English is the main language. Each page in `doc/en` has a page with the same path in `doc/pt`. The first line of the Portuguese page contains a checksum of its English page.
+
+1. Change the English page.
+2. Make the same change in the Portuguese page.
+3. Record that the Portuguese pages are current:
+
+   ```
+   cargo xtask docs --accept
+   ```
+
+If you cannot write Portuguese, do not do steps 2 and 3. The check then shows the page as not current, but it does not stop the change. Before a release, all the pages must be current, and `cargo xtask docs --strict` makes sure of that.

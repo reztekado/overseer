@@ -1,0 +1,100 @@
+<!-- en: d270ff319a87d051 -->
+# Guia do desenvolvedor
+
+## Prepare o seu computador
+
+1. Instale o Git.
+2. Instale o [rustup](https://rustup.rs/). No Windows, instale também as ferramentas de compilação C++ que o rustup recomenda.
+3. Obtenha o repositório e abra um terminal na pasta principal.
+4. Instale a versão correta do Rust. O número dela está no arquivo `rust-toolchain.toml`:
+
+   ```
+   rustup toolchain install
+   ```
+
+5. Instale o cargo-deny. Use a versão indicada em `.github/workflows/check.yml`:
+
+   ```
+   cargo install --locked cargo-deny@0.22.3
+   ```
+
+Para iniciar o programa, use `cargo run`.
+
+## Faça as verificações
+
+Antes de propor uma alteração, faça todas as verificações:
+
+```
+cargo xtask check
+```
+
+As mesmas verificações são feitas no GitHub para cada alteração proposta. A verificação do código e os testes são feitos no Linux e no Windows. Se você alterar somente documentos, o GitHub não compila o programa.
+
+Você também pode fazer uma verificação de cada vez:
+
+| Comando | Tarefa |
+|---|---|
+| `cargo xtask format` | Confirma que o código tem o formato padrão. Para corrigir o formato, use `cargo fmt --all` |
+| `cargo xtask lint` | Faz a verificação rigorosa do código. Cada aviso do Clippy é um erro |
+| `cargo xtask test` | Faz os testes |
+| `cargo xtask docs` | Compara os documentos em inglês e em português |
+| `cargo xtask crates` | Verifica os crates, as licenças deles e os problemas de segurança conhecidos |
+
+## Pastas
+
+| Pasta | Conteúdo |
+|---|---|
+| `crates/overseer` | O programa: linha de comando e início |
+| `crates/overseer-dsp` | Filtros, espectro e reamostragem |
+| `crates/overseer-audio` | Loudness, true peak e qualidade de áudio |
+| `crates/overseer-fm` | MPX, piloto, estéreo e RDS |
+| `crates/overseer-rules` | Lê os limites e compara as medições com eles |
+| `crates/overseer-input` | Streams, arquivos, receptores e placas de som |
+| `crates/overseer-report` | Relatórios em JSON e PDF |
+| `crates/overseer-server` | Página web e alarmes |
+| `crates/overseer-sim` | Sinais de teste com valores conhecidos |
+| `crates/*-sys` | Um crate para cada biblioteca C |
+| `rules` | Os limites, um arquivo para cada norma e edição |
+| `native` | Versão, soma de verificação e opções de cada biblioteca C |
+| `web` | Arquivos da página web |
+| `doc/en`, `doc/pt` | Os documentos em inglês e em português |
+| `xtask` | A ferramenta de compilação |
+| `restricted` | Os arquivos do logotipo, que têm uma licença diferente |
+
+## Regras para o código
+
+- O programa usa as medições. As medições não podem usar o programa, o servidor ou a página web.
+- Somente os crates com nome terminado em `-sys` podem conter código `unsafe`. O compilador recusa esse código em todos os outros crates.
+- O programa deve compilar sem a pasta `restricted`.
+- Cada arquivo de código começa com a linha `// SPDX-License-Identifier: AGPL-3.0-only`.
+
+## Adicione um crate
+
+O dono do projeto deve aprovar cada crate de terceiros antes do uso. Esta regra também se aplica aos crates que ele traz.
+
+1. Encontre a versão mais recente do crate, a licença dele e todos os crates que ele traz.
+2. Peça a aprovação do dono do projeto.
+3. Depois da aprovação, adicione o crate a `[workspace.dependencies]` no arquivo `Cargo.toml`.
+4. Adicione os nomes aprovados à lista em `deny.toml`. Se necessário, adicione a licença. Ela deve ser compatível com a AGPL-3.0-only.
+
+Para um novo crate do overseer, adicione o nome dele a `deny.toml`. Se o nome não terminar em `-sys`, o `Cargo.toml` dele deve conter `[lints]` com `workspace = true`.
+
+## Altere as versões das ferramentas
+
+- **Rust:** altere `rust-toolchain.toml`, e `rust-version` em `Cargo.toml`.
+- **cargo-deny:** altere a versão e a soma de verificação em `.github/workflows/check.yml`, e a versão neste guia.
+- **GitHub actions:** altere o commit e o comentário com a versão em `.github/workflows/check.yml`. O commit é exato, mas a tag de uma versão pode mudar. O dono do projeto deve aprovar cada nova versão.
+
+## Altere os documentos
+
+O inglês é o idioma principal. Cada página em `doc/en` tem uma página com o mesmo caminho em `doc/pt`. A primeira linha da página em português contém uma soma de verificação da página em inglês.
+
+1. Altere a página em inglês.
+2. Faça a mesma alteração na página em português.
+3. Registre que as páginas em português estão atualizadas:
+
+   ```
+   cargo xtask docs --accept
+   ```
+
+Se você não escreve em português, não faça os passos 2 e 3. A verificação então mostra a página como desatualizada, mas não impede a alteração. Antes de um lançamento, todas as páginas devem estar atualizadas, e `cargo xtask docs --strict` garante isso.

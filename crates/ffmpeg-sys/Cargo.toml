@@ -1,0 +1,17 @@
+[package]
+name = "ffmpeg-sys"
+description = "Interface to the FFmpeg C libraries"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# This crate can contain unsafe code, because it calls a C library.
+# Thus it does not use the lints of the workspace, which refuse unsafe code.
+[lints.rust]
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
