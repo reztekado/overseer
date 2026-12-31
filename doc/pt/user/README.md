@@ -1,0 +1,18 @@
+<!-- en: 7cdf1418d2312bf3 -->
+# Guia do usuário
+
+O overseer vai medir e analisar transmissões de rádio FM e streams de áudio na internet. Ele vai comparar os sinais com normas e regras, e vai fornecer métricas técnicas e subjetivas de qualidade.
+
+O overseer ainda não tem funções, e não há uma versão para instalar. Este guia vai crescer junto com o programa.
+
+## Sistemas previstos
+
+- Windows 10 e Windows 11
+- Fedora: as duas últimas versões com suporte, agora 44 e 45
+
+O programa vai funcionar nestes processadores:
+
+- x86_64: computadores PC comuns
+- aarch64 (ARM de 64 bits): Raspberry Pi 3, 4 e 5, com Fedora
+
+O overseer vai funcionar no terminal do Linux e no console do Windows. A interface gráfica será uma página web, com o Google Chrome como navegador principal.

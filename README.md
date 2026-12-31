@@ -2,7 +2,12 @@
 
 overseer is software that will measure and analyze broadcast FM and internet audio streams. It will compare them with standards and rules, and it will give technical and subjective quality metrics.
 
-The project is in the design phase. This repository does not contain program code yet.
+The project is in an early phase. The repository contains the structure of the program, but the program has no functions yet.
+
+## Documents
+
+- English: [user guide](doc/en/user/README.md), [developer guide](doc/en/developer/README.md)
+- Português: [guia do usuário](doc/pt/user/README.md), [guia do desenvolvedor](doc/pt/developer/README.md)
 
 ## License
 

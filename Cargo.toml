@@ -1,0 +1,34 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+default-members = ["crates/overseer"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+license = "AGPL-3.0-only"
+repository = "https://github.com/reztekado/overseer"
+publish = false
+
+# The versions of all crates that overseer uses go here. The project owner must
+# approve each crate from other persons before you add it. Refer to deny.toml.
+[workspace.dependencies]
+
+# All crates use these lints, but not overseer-cpu and the crates with a name
+# that ends in -sys, because these can contain unsafe code.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Less debug data makes the test builds faster.
+[profile.dev]
+debug = "line-tables-only"
+
+# The final program: more optimization, and a longer build.
+[profile.release]
+codegen-units = 1
+lto = "fat"
