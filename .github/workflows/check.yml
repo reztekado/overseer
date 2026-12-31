@@ -1,5 +1,9 @@
 # The checks of each proposed change. After a merge, the same checks operate
 # on the main branch, and they save the cache for the next proposed changes.
+#
+# The Linux target of overseer is Fedora. GitHub has no Fedora computers, so
+# the Linux checks operate in the official Fedora container images. Ubuntu is
+# only the host of these containers.
 name: Check
 
 on:
@@ -24,7 +28,8 @@ env:
 jobs:
   rules:
     name: Format, crates and documents
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
+    container: fedora:45
     timeout-minutes: 15
     env:
       CARGO_DENY_VERSION: 0.22.3
@@ -33,6 +38,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install the Fedora packages
+        run: |
+          dnf install --assumeyes --setopt=install_weak_deps=False gcc rustup
+          rustup-init -y --no-modify-path --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Install the Rust version of rust-toolchain.toml
         run: rustup toolchain install
       - name: Install cargo-deny
@@ -50,7 +60,7 @@ jobs:
 
   changes:
     name: Find the type of change
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       code: ${{ steps.find.outputs.code }}
@@ -79,11 +89,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - system: Linux
-            runner: ubuntu-24.04
+          # All the Fedora versions that the Fedora project supports.
+          - system: Fedora 44
+            runner: ubuntu-26.04
+            container: fedora:44
+          - system: Fedora 45
+            runner: ubuntu-26.04
+            container: fedora:45
           - system: Windows
             runner: windows-2025
     runs-on: ${{ matrix.runner }}
+    # Windows has no value here, so it does not use a container.
+    container: ${{ matrix.container }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,6 +109,12 @@ jobs:
       # Other persons must remove this folder, so the build must pass without it.
       - name: Remove the restricted files
         run: rm -r restricted
+      - name: Install the Fedora packages
+        if: matrix.container
+        run: |
+          dnf install --assumeyes --setopt=install_weak_deps=False gcc rustup zstd
+          rustup-init -y --no-modify-path --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Install the Rust version of rust-toolchain.toml
         run: rustup toolchain install
       - name: Get the compiled crates from the cache
@@ -102,8 +125,8 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: check-${{ matrix.runner }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: check-${{ matrix.runner }}-
+          key: check-${{ matrix.system }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: check-${{ matrix.system }}-
       - run: cargo xtask lint
       - run: cargo xtask test
       - name: Start the program

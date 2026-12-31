@@ -1,18 +1,19 @@
-<!-- en: d270ff319a87d051 -->
+<!-- en: fcea2fc84f4411c8 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
 
-1. Instale o Git.
-2. Instale o [rustup](https://rustup.rs/). No Windows, instale também as ferramentas de compilação C++ que o rustup recomenda.
-3. Obtenha o repositório e abra um terminal na pasta principal.
-4. Instale a versão correta do Rust. O número dela está no arquivo `rust-toolchain.toml`:
+1. Instale o Git, o rustup e um compilador C:
+   - No Fedora, use `sudo dnf install git gcc rustup` e depois `rustup-init`. Abra um novo terminal após este passo.
+   - No Windows, instale o Git, o [rustup](https://rustup.rs/) e as ferramentas de compilação C++ que o rustup recomenda.
+2. Obtenha o repositório e abra um terminal na pasta principal.
+3. Instale a versão correta do Rust. O número dela está no arquivo `rust-toolchain.toml`:
 
    ```
    rustup toolchain install
    ```
 
-5. Instale o cargo-deny. Use a versão indicada em `.github/workflows/check.yml`:
+4. Instale o cargo-deny. Use a versão indicada em `.github/workflows/check.yml`:
 
    ```
    cargo install --locked cargo-deny@0.22.3
@@ -28,7 +29,7 @@ Antes de propor uma alteração, faça todas as verificações:
 cargo xtask check
 ```
 
-As mesmas verificações são feitas no GitHub para cada alteração proposta. A verificação do código e os testes são feitos no Linux e no Windows. Se você alterar somente documentos, o GitHub não compila o programa.
+As mesmas verificações são feitas no GitHub para cada alteração proposta. A verificação do código e os testes são feitos em cada versão do Fedora com suporte e no Windows. Se você alterar somente documentos, o GitHub não compila o programa.
 
 Você também pode fazer uma verificação de cada vez:
 
@@ -83,6 +84,7 @@ Para um novo crate do overseer, adicione o nome dele a `deny.toml`. Se o nome n�
 
 - **Rust:** altere `rust-toolchain.toml`, e `rust-version` em `Cargo.toml`.
 - **cargo-deny:** altere a versão e a soma de verificação em `.github/workflows/check.yml`, e a versão neste guia.
+- **Fedora:** altere as versões em `.github/workflows/check.yml` quando o projeto Fedora lançar uma versão ou encerrar o suporte de outra. As verificações no Linux são feitas nas imagens de contêiner oficiais do Fedora. O Ubuntu é somente o hospedeiro desses contêineres.
 - **GitHub actions:** altere o commit e o comentário com a versão em `.github/workflows/check.yml`. O commit é exato, mas a tag de uma versão pode mudar. O dono do projeto deve aprovar cada nova versão.
 
 ## Altere os documentos

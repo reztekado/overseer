@@ -2,16 +2,17 @@
 
 ## Prepare your computer
 
-1. Install Git.
-2. Install [rustup](https://rustup.rs/). On Windows, also install the C++ build tools that rustup recommends.
-3. Get the repository, and open a terminal in its main folder.
-4. Install the correct Rust version. The file `rust-toolchain.toml` contains its number:
+1. Install Git, rustup and a C compiler:
+   - On Fedora, use `sudo dnf install git gcc rustup`, then `rustup-init`. Open a new terminal after this step.
+   - On Windows, install Git and [rustup](https://rustup.rs/), and the C++ build tools that rustup recommends.
+2. Get the repository, and open a terminal in its main folder.
+3. Install the correct Rust version. The file `rust-toolchain.toml` contains its number:
 
    ```
    rustup toolchain install
    ```
 
-5. Install cargo-deny. Use the version in `.github/workflows/check.yml`:
+4. Install cargo-deny. Use the version in `.github/workflows/check.yml`:
 
    ```
    cargo install --locked cargo-deny@0.22.3
@@ -27,7 +28,7 @@ Before you propose a change, do all the checks:
 cargo xtask check
 ```
 
-The same checks operate on GitHub for each proposed change. The code check and the tests operate on Linux and on Windows. If you change only documents, GitHub does not compile the program.
+The same checks operate on GitHub for each proposed change. The code check and the tests operate on each supported Fedora version and on Windows. If you change only documents, GitHub does not compile the program.
 
 You can also do one check at a time:
 
@@ -82,6 +83,7 @@ For a new crate of overseer, add its name to `deny.toml`. If its name does not e
 
 - **Rust:** change `rust-toolchain.toml`, and `rust-version` in `Cargo.toml`.
 - **cargo-deny:** change the version and the checksum in `.github/workflows/check.yml`, and the version in this guide.
+- **Fedora:** change the versions in `.github/workflows/check.yml` when the Fedora project releases a version or stops the support of one. The Linux checks operate in the official Fedora container images. Ubuntu is only the host of these containers.
 - **GitHub actions:** change the commit and the version comment in `.github/workflows/check.yml`. The commit is exact, but a version tag can move. The project owner must approve each new version.
 
 ## Change the documents
