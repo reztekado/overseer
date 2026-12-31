@@ -9,4 +9,9 @@ overseer has no functions yet, and there is no version to install. This guide wi
 - Windows 10 and Windows 11
 - Fedora: the last two supported releases, now 44 and 45
 
+The program will operate on these processors:
+
+- x86_64: usual PC computers
+- aarch64 (64-bit ARM): Raspberry Pi 3, 4 and 5
+
 overseer will operate in the Linux terminal and in the Windows console. The graphical interface will be a web page, with Google Chrome as the main browser.

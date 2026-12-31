@@ -32,6 +32,8 @@ The same checks operate on GitHub for each proposed change. The code check and t
 
 The target systems are Windows 10, Windows 11, and the last two supported Fedora releases. For Windows on x64, GitHub has only Windows Server. Thus the checks operate on Windows Server 2022 and 2025, and they are not a test on Windows 10 or Windows 11. Before a release, test the program on these two systems.
 
+The target architectures are x86_64 and aarch64 (64-bit ARM). The Fedora checks operate on both. The slowest target processor is the Cortex-A53 of the Raspberry Pi 3, which has only the ARMv8.0 instructions. Do not set a compiler option that needs a newer processor.
+
 You can also do one check at a time:
 
 | Command | Task |

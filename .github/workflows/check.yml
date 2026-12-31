@@ -90,12 +90,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The last two supported Fedora releases.
-          - system: Fedora 44
+          # The last two supported Fedora releases, on the two target architectures.
+          - system: Fedora 44 x86_64
             runner: ubuntu-26.04
             container: fedora:44
-          - system: Fedora 45
+          - system: Fedora 45 x86_64
             runner: ubuntu-26.04
+            container: fedora:45
+          - system: Fedora 44 aarch64
+            runner: ubuntu-26.04-arm
+            container: fedora:44
+          - system: Fedora 45 aarch64
+            runner: ubuntu-26.04-arm
             container: fedora:45
           # GitHub has no Windows 10 or Windows 11 computers for x64. This is
           # thus not a test on the target systems themselves. Windows Server 2022

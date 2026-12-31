@@ -1,4 +1,4 @@
-<!-- en: 7ce3659a132761d9 -->
+<!-- en: 4a51b20f0496b6df -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -32,6 +32,8 @@ cargo xtask check
 As mesmas verificações são feitas no GitHub para cada alteração proposta. A verificação do código e os testes são feitos no Fedora 44, no Fedora 45 e no Windows. Se você alterar somente documentos, o GitHub não compila o programa.
 
 Os sistemas previstos são o Windows 10, o Windows 11 e as duas últimas versões do Fedora com suporte. Para Windows em x64, o GitHub tem somente o Windows Server. Por isso, as verificações são feitas no Windows Server 2022 e 2025, e não são um teste no Windows 10 ou no Windows 11. Antes de um lançamento, teste o programa nesses dois sistemas.
+
+As arquiteturas previstas são x86_64 e aarch64 (ARM de 64 bits). As verificações no Fedora são feitas nas duas. O processador previsto mais lento é o Cortex-A53 do Raspberry Pi 3, que tem somente as instruções ARMv8.0. Não use uma opção do compilador que precise de um processador mais novo.
 
 Você também pode fazer uma verificação de cada vez:
 
