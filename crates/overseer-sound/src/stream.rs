@@ -2,7 +2,6 @@
 
 //! An open input device.
 
-use std::any::Any;
 use std::fmt;
 use std::time::Duration;
 
@@ -46,7 +45,9 @@ pub struct Actual {
     pub channels: u16,
     /// The sample format.
     pub encoding: Encoding,
-    /// The state of the path.
+    /// The number of bits of the device itself, if the system tells it.
+    pub device_bits: Option<u32>,
+    /// The state of the path now.
     pub path: PathState,
 }
 
@@ -91,30 +92,37 @@ pub enum Event {
     Samples,
     /// Samples are lost. The next block starts after the gap.
     Lost(Loss),
+    /// The path has a different state from now on. The position is approximate.
+    PathChanged(PathState),
     /// There were no samples during the time limit.
     Timeout,
     /// The stream has no more samples. All later calls give the same result.
     Ended(End),
 }
 
+/// The part of a sound system that keeps a device open. The device must close in
+/// `Drop`.
+pub trait OpenDevice: Send {
+    /// The state of the path now.
+    fn path(&self) -> PathState;
+}
+
 /// An open input device. The device closes when this value goes out of scope.
 pub struct InputStream {
     actual: Actual,
     reader: Reader,
-    /// Keeps the device open. Each sound system closes its device in `Drop`.
-    _device: Box<dyn Any + Send>,
+    device: Box<dyn OpenDevice>,
 }
 
 impl InputStream {
     /// Puts together a stream from the parts of a sound system.
     ///
     /// The sound system keeps the [`crate::queue::Writer`] of the same queue.
-    /// When `device` goes out of scope, the sound system must close the device.
-    pub fn new(actual: Actual, reader: Reader, device: Box<dyn Any + Send>) -> Self {
+    pub fn new(actual: Actual, reader: Reader, device: Box<dyn OpenDevice>) -> Self {
         Self {
             actual,
             reader,
-            _device: device,
+            device,
         }
     }
 
@@ -127,6 +135,11 @@ impl InputStream {
     ///
     /// Only [`Event::Samples`] changes the block.
     pub fn read(&mut self, block: &mut Block, timeout: Duration) -> Event {
+        let path = self.device.path();
+        if path != self.actual.path {
+            self.actual.path = path;
+            return Event::PathChanged(path);
+        }
         self.reader.read(block, timeout)
     }
 }

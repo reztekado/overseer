@@ -121,26 +121,43 @@ fn each<const N: usize>(bytes: &[u8], mut store: impl FnMut(u32), value: impl Fn
     }
 }
 
-/// Finds how many bits of an integer format the source really uses.
+/// Finds how many bits the source really uses.
 ///
 /// For example, a source with 16 bits in a 24-bit format always has 8 empty
 /// low bits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BitUse {
+    /// The used bits, as in an integer with 32 bits.
     all: u32,
 }
 
 impl BitUse {
-    /// Includes more samples in the result.
-    pub fn add(&mut self, words: &[u32]) {
-        self.all = words.iter().fold(self.all, |all, word| all | word);
+    /// Includes the samples of a block, or of a part of it.
+    pub fn add(&mut self, encoding: Encoding, words: &[u32]) {
+        let shift = match encoding {
+            Encoding::I16 => 16,
+            Encoding::I24 => 8,
+            Encoding::I32 => 0,
+            Encoding::F32 => {
+                let bits = |word: &u32| {
+                    // The multiplication by a power of 2 is exact. If the number
+                    // is not an integer now, the source has more than 32 bits.
+                    let value = f64::from(f32::from_bits(*word)) * 2_147_483_648.0;
+                    let integer = value as i64;
+                    integer as u32 | u32::from(integer as f64 != value)
+                };
+                self.all = words.iter().fold(self.all, |all, word| all | bits(word));
+                return;
+            }
+        };
+        let used = words.iter().fold(0, |all, word| all | word);
+        self.all |= used << shift;
     }
 
-    /// The number of used bits. There is no result for floating point, or if
-    /// all the samples are zero.
-    pub fn used_bits(self, encoding: Encoding) -> Option<u32> {
-        let bits = encoding.integer_bits()?;
-        (self.all != 0).then(|| bits - self.all.trailing_zeros())
+    /// The number of used bits, or `None` if all the samples are zero. The
+    /// highest result is 32.
+    pub fn used_bits(self) -> Option<u32> {
+        (self.all != 0).then(|| 32 - self.all.trailing_zeros())
     }
 }
 
@@ -226,13 +243,31 @@ mod tests {
     #[test]
     fn finds_the_used_bits() {
         let mut bits = BitUse::default();
-        assert_eq!(bits.used_bits(Encoding::I24), None);
-        bits.add(&[0x1200, (-0x3400_i32).cast_unsigned()]);
-        assert_eq!(bits.used_bits(Encoding::I24), Some(15));
-        bits.add(&[0x100]);
-        assert_eq!(bits.used_bits(Encoding::I24), Some(16));
-        bits.add(&[1]);
-        assert_eq!(bits.used_bits(Encoding::I24), Some(24));
-        assert_eq!(bits.used_bits(Encoding::F32), None);
+        assert_eq!(bits.used_bits(), None);
+        bits.add(Encoding::I24, &[0x1200, (-0x3400_i32).cast_unsigned()]);
+        assert_eq!(bits.used_bits(), Some(15));
+        bits.add(Encoding::I24, &[0x100]);
+        assert_eq!(bits.used_bits(), Some(16));
+        bits.add(Encoding::I24, &[1]);
+        assert_eq!(bits.used_bits(), Some(24));
+        bits.add(Encoding::I32, &[1]);
+        assert_eq!(bits.used_bits(), Some(32));
+    }
+
+    #[test]
+    fn finds_the_used_bits_of_floating_point() {
+        for (value, expected) in [
+            (0.0, None),
+            (-1.0, Some(1)),
+            (-0.75, Some(3)),
+            (12_345.0 / 32_768.0, Some(16)),
+            (-8_388_607.0 / 8_388_608.0, Some(24)),
+            (0.1, Some(28)),
+            (1e-12, Some(32)),
+        ] {
+            let mut bits = BitUse::default();
+            bits.add(Encoding::F32, &[f32::to_bits(value)]);
+            assert_eq!(bits.used_bits(), expected, "{value}");
+        }
     }
 }

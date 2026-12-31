@@ -634,7 +634,7 @@ mod tests {
                     assert_eq!(reason, End::Removed);
                     break;
                 }
-                Event::Timeout => panic!("the writer stopped"),
+                Event::PathChanged(_) | Event::Timeout => panic!("the writer stopped"),
             }
         }
         thread.join().unwrap();

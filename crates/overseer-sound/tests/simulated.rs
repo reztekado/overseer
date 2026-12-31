@@ -46,7 +46,7 @@ fn check(stream: &mut InputStream, frames: u64) -> (u64, Vec<Loss>, Option<End>)
                 losses.push(loss);
             }
             Event::Ended(end) => return (position, losses, Some(end)),
-            Event::Timeout => panic!("no samples"),
+            Event::PathChanged(_) | Event::Timeout => panic!("not expected"),
         }
     }
     (position, losses, None)

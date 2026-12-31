@@ -15,6 +15,7 @@ publish = false
 # approve each crate from other persons before you add it. Refer to deny.toml.
 [workspace.dependencies]
 cc = "=1.16.0"
+overseer-pipewire-sys = { path = "crates/overseer-pipewire-sys" }
 
 # All crates use these lints, but not overseer-cpu and the crates with a name
 # that ends in -sys, because these can contain unsafe code.

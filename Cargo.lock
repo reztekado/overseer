@@ -64,6 +64,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "overseer-pipewire-sys"
+version = "0.0.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "overseer-report"
 version = "0.0.0"
 
@@ -82,6 +89,9 @@ version = "0.0.0"
 [[package]]
 name = "overseer-sound"
 version = "0.0.0"
+dependencies = [
+ "overseer-pipewire-sys",
+]
 
 [[package]]
 name = "rtlsdr-sys"

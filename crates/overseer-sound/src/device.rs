@@ -13,6 +13,8 @@ pub struct Device {
     pub name: String,
     /// A longer name that only this device has.
     pub full_name: String,
+    /// A name for persons.
+    pub description: String,
     /// The number of input channels.
     pub channels: u16,
     /// The sample rates in hertz. Empty if the system does not tell them.

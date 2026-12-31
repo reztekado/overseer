@@ -37,6 +37,7 @@ allow = [
     "overseer-dsp",
     "overseer-fm",
     "overseer-input",
+    "overseer-pipewire-sys",
     "overseer-report",
     "overseer-rules",
     "overseer-server",
