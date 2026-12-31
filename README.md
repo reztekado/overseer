@@ -1,4 +1,9 @@
-# overseer
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="restricted/logo/svg/overseer-horizontal-white.svg">
+    <img src="restricted/logo/svg/overseer-horizontal-black.svg" alt="overseer" width="480">
+  </picture>
+</h1>
 
 overseer is software that will measure and analyze broadcast FM and internet audio streams. It will compare them with standards and rules, and it will give technical and subjective quality metrics.
 
