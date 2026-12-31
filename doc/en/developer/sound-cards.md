@@ -8,7 +8,7 @@ The crate `overseer-sound` gives the samples of a sound card to the measurements
 |---|---|
 | Simulated device, for tests | Ready |
 | PipeWire on Fedora | Ready. Tested on Fedora with a Behringer UMC202HD at 192 kHz for 10 seconds |
-| JACK on Fedora | Not started |
+| JACK on Fedora | Ready. Tested with a virtual sound card. Not tested with a real one |
 | WASAPI and ASIO on Windows | Not started |
 | ALSA on Fedora, recording only | Not started |
 
@@ -61,6 +61,35 @@ If the measurement is too slow, the size of a gap is exact. If the card itself l
 
 If a different program changes the rate, the stream ends with `RateChanged`.
 
+## JACK
+
+The crate `jack` opens the JACK library at the first use, and overseer never starts a JACK server. If no server operates, the error message tells it.
+
+There are two types of addresses:
+
+| Address | Meaning |
+|---|---|
+| `audio:jack:system:capture_1` | One output port. The device has one channel |
+| `audio:jack:system` | All the output ports of one JACK program, in the sequence of JACK. `system` is the sound card |
+
+The server sets the rate. If the rate is not the one of the request, overseer gives an error.
+
+The path is `Direct` only if all these conditions are true:
+
+- The library is the one of a real JACK server. PipeWire has a library that replaces it, and that is the usual one on Fedora. It does not tell if PipeWire changes the rate or the level. `overseer-jack-sys` reads the version text to find it.
+- The samples come from the sound card, and not from a different program.
+- No other program is connected to our ports, because JACK adds all the signals of a port.
+
+overseer cannot see this condition. The user must make sure of it:
+
+- The server uses the sound card directly, for example with `-d alsa -d hw:1`, and not through a network or an ALSA plug-in.
+
+JACK does not change the samples between two programs. But the server converts the integers of the card to floating point, and it divides by 8,388,607 and not by 8,388,608. Thus the level of a 24-bit card is 0.000001 dB too high, and that of a 16-bit card is 0.0003 dB too high. The values are also rounded, so the test program can show more used bits than the card has. We found this in the source code of JACK 1.9.21. It has no effect on a measurement, but the samples are not bit-identical to those of the card. PipeWire does not have this difference.
+
+If overseer itself is too late, the size of a gap is exact. If the card loses samples, or a different program is too slow, JACK only sends a message. overseer then reports a gap with a size that is not known. The message comes a little later than the loss, so the position of this gap is approximate. JACK sends the same message to all the programs, so sometimes our samples are complete.
+
+If a port is disconnected, or its program stops, the stream ends with `Removed`. This also occurs when a program uses the "freewheel" mode of JACK. If the server stops, the stream ends with `Stopped`.
+
 ## Rules for the thread of the sound system
 
 This thread has a strict time limit. In it, do not:
@@ -88,10 +117,12 @@ This thread has a strict time limit. In it, do not:
 
 `cargo xtask test-pipewire` tests the PipeWire connection. It starts a PipeWire service of its own with a virtual device, so it does not change the sound of the computer. It compares each sample at 48 kHz and 192 kHz, and it changes the volume, changes the rate and removes the device. On Fedora, it needs the packages `pipewire`, `pipewire-utils` and `wireplumber`.
 
+`cargo xtask test-jack` tests the JACK connection in the same way. It starts a JACK server with a virtual sound card at 48 kHz and 192 kHz, and then the JACK interface of PipeWire. A program in the test supplies known samples, and also makes losses and changes the connections. On Fedora, it also needs the packages `jack-audio-connection-kit` and `pipewire-jack-audio-connection-kit-libs`.
+
 The computers of GitHub have no sound card. Thus each real sound system also needs a test by a person with a real card. For this test, use the example program:
 
 ```
 cargo run --release --package overseer-sound --example sound-card-test
 ```
 
-Without more words, it shows the devices. With the name of a device after `--`, it records the device and shows the path, the gaps, the clock and the level.
+Without more words, it shows the devices. With the address of a device after `--`, it records the device and shows the path, the gaps, the clock and the level.

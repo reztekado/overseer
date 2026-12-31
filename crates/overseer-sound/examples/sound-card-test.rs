@@ -10,6 +10,7 @@ Usage:
   sound-card-test                             Show the input devices
   sound-card-test <device> [rate] [seconds]   Test a device
 
+Use a complete address from the list. A name without audio: is for PipeWire.
 The usual values are 192000 Hz and 10 seconds.";
 
 fn main() -> ExitCode {
@@ -36,9 +37,11 @@ use linux::run;
 mod linux {
     use std::time::{Duration, Instant};
 
+    use overseer_sound::jack::Jack;
     use overseer_sound::pipewire::PipeWire;
     use overseer_sound::{
-        BitUse, Block, Error, Event, InputRequest, InputStream, PathState, SoundSystem,
+        Address, BitUse, Block, Error, Event, InputRequest, InputStream, PathState, SoundSystem,
+        System,
     };
 
     use super::USAGE;
@@ -46,36 +49,67 @@ mod linux {
     pub fn run(args: &[&str]) -> Result<(), String> {
         let number = |text: &str| text.parse::<u32>().map_err(|_| USAGE.to_owned());
         let (device, rate_hz, seconds) = match args {
-            [] => return show_devices().map_err(|error| error.to_string()),
+            [] => {
+                show_devices(System::PipeWire);
+                show_devices(System::Jack);
+                return Ok(());
+            }
             [device] if !device.starts_with('-') => (device, 192_000, 10),
             [device, rate] => (device, number(rate)?, 10),
             [device, rate, seconds] => (device, number(rate)?, number(seconds)?),
             _ => return Err(USAGE.to_owned()),
         };
+        let address = if device.starts_with("audio:") {
+            device.parse().map_err(|error: Error| error.to_string())?
+        } else {
+            Address {
+                system: System::PipeWire,
+                device: (*device).to_owned(),
+            }
+        };
         let request = InputRequest {
-            device: (*device).to_owned(),
+            device: address.device,
             rate_hz,
             channels: 1,
             encoding: None,
         };
-        let stream = PipeWire::new()
+        let stream = open_system(address.system)
             .and_then(|system| system.open_input(&request))
             .map_err(|error| error.to_string())?;
         test(stream, Duration::from_secs(u64::from(seconds)))
     }
 
-    fn show_devices() -> Result<(), Error> {
-        let devices = PipeWire::new()?.devices()?;
+    fn open_system(system: System) -> Result<Box<dyn SoundSystem>, Error> {
+        match system {
+            System::PipeWire => Ok(Box::new(PipeWire::new()?)),
+            System::Jack => Ok(Box::new(Jack::new()?)),
+            system => Err(Error::SystemNotAvailable {
+                system,
+                reason: "this program does not have it".to_owned(),
+            }),
+        }
+    }
+
+    /// Shows the devices of one system, or the reason why there are none.
+    fn show_devices(system: System) {
+        println!("{system}:");
+        let devices = match open_system(system).and_then(|system| system.devices()) {
+            Ok(devices) => devices,
+            Err(error) => {
+                println!("  {error}\n");
+                return;
+            }
+        };
         if devices.is_empty() {
-            println!("PipeWire shows no input devices.");
+            println!("  No input devices");
         }
         for device in devices {
-            println!("{}", device.description);
-            println!("  Name:     {}", device.name);
-            println!("  Channels: {}", device.channels);
-            println!("  Rates:    {:?} Hz", device.rates_hz);
+            println!("  {}", device.description);
+            println!("    Address:  {}", device.address());
+            println!("    Channels: {}", device.channels);
+            println!("    Rates:    {:?} Hz", device.rates_hz);
         }
-        Ok(())
+        println!();
     }
 
     /// The results of one channel.
@@ -161,7 +195,8 @@ mod linux {
                 bits.map_or("only zeros".to_owned(), |bits| format!("{bits} bits used")),
             );
         }
-        if stream.actual().path != PathState::Checked {
+        let actual = stream.actual();
+        if actual.path == PathState::SystemMixer && actual.system == System::PipeWire {
             println!(
                 "\nThe path is not checked. Set the input volume to 100 %, and select the \
                  profile \"Pro Audio\" for the card. Then do the test again."
@@ -176,9 +211,9 @@ mod linux {
 
     fn describe(path: PathState) -> &'static str {
         match path {
-            PathState::Direct => "direct",
-            PathState::Checked => "checked: PipeWire does not change the samples",
-            PathState::SystemMixer => "system mixer: PipeWire can change the samples",
+            PathState::Direct => "direct: no other software is in the path",
+            PathState::Checked => "checked: no software changes the samples",
+            PathState::SystemMixer => "system mixer: other software can change the samples",
         }
     }
 }

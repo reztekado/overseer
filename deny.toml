@@ -12,8 +12,10 @@ yanked = "deny"
 # The licence must agree with AGPL-3.0-only.
 allow = [
     "AGPL-3.0-only",
-    # The crates cc, find-msvc-tools and shlex
+    # Most of the crates from other persons
     "MIT",
+    # libloading: opens the JACK library
+    "ISC",
     # rtlsdr-sys: the RTL-SDR driver and libusb
     "GPL-2.0-or-later",
     "LGPL-2.1-or-later",
@@ -37,6 +39,7 @@ allow = [
     "overseer-dsp",
     "overseer-fm",
     "overseer-input",
+    "overseer-jack-sys",
     "overseer-pipewire-sys",
     "overseer-report",
     "overseer-rules",
@@ -46,9 +49,19 @@ allow = [
     "rtlsdr-sys",
     "xtask",
     # Approved crates from other persons
+    "bitflags",
     "cc",
+    "cfg-if",
     "find-msvc-tools",
+    "jack",
+    "jack-sys",
+    "libc",
+    "libloading",
+    "log",
+    "pkg-config",
     "shlex",
+    # Only in Cargo.lock: libloading uses it on Windows, but JACK is only for Linux
+    "windows-link",
 ]
 
 [sources]

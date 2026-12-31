@@ -105,6 +105,12 @@ pub enum Event {
 pub trait OpenDevice: Send {
     /// The state of the path now.
     fn path(&self) -> PathState;
+
+    /// The reason of the end, if the thread of the sound system cannot tell it,
+    /// because it does not operate any more.
+    fn end(&self) -> Option<End> {
+        None
+    }
 }
 
 /// An open input device. The device closes when this value goes out of scope.
@@ -140,7 +146,14 @@ impl InputStream {
             self.actual.path = path;
             return Event::PathChanged(path);
         }
-        self.reader.read(block, timeout)
+        // Look at the end before the queue, so that no block is missed.
+        match self.device.end() {
+            Some(end) => match self.reader.read(block, Duration::ZERO) {
+                Event::Timeout => Event::Ended(end),
+                event => event,
+            },
+            None => self.reader.read(block, timeout),
+        }
     }
 }
 

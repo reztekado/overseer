@@ -1,10 +1,10 @@
-<!-- en: 1e565ac904936ac6 -->
+<!-- en: 542ba480715d97dc -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
 
 1. Instale o Git, o rustup e um compilador C:
-   - No Fedora, use `sudo dnf install git gcc rustup pipewire-devel` e depois `rustup-init`. Abra um novo terminal após este passo.
+   - No Fedora, use `sudo dnf install git gcc rustup pipewire-devel pipewire-jack-audio-connection-kit-devel` e depois `rustup-init`. Abra um novo terminal após este passo.
    - No Windows, instale o Git, o [rustup](https://rustup.rs/) e as ferramentas de compilação C++ que o rustup recomenda.
 2. Obtenha o repositório e abra um terminal na pasta principal.
 3. Instale a versão correta do Rust. O número dela está no arquivo `rust-toolchain.toml`:
@@ -43,6 +43,7 @@ Você também pode fazer uma verificação de cada vez:
 | `cargo xtask lint` | Faz a verificação rigorosa do código. Cada aviso do Clippy é um erro |
 | `cargo xtask test` | Faz os testes |
 | `cargo xtask test-pipewire` | Testa a conexão com o PipeWire no Linux. Consulte [Placas de som](sound-cards.md). Não faz parte do `cargo xtask check` |
+| `cargo xtask test-jack` | Testa a conexão com o JACK da mesma maneira |
 | `cargo xtask docs` | Compara os documentos em inglês e em português |
 | `cargo xtask crates` | Verifica os crates, as licenças deles e os problemas de segurança conhecidos |
 

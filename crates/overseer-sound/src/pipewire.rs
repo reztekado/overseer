@@ -140,7 +140,6 @@ fn wait_for_start(stream: &sys::Stream, rate_hz: u32) -> Result<sys::Status, Err
                     available: vec![rate],
                 });
             }
-            eprintln!("DBG {status:?}");
             // Something is not known, so the path is not "checked".
             return Ok(status);
         }

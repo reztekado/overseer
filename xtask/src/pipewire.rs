@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use crate::{Result, cargo_command, run_command};
 
 /// The programs of the test. They stop at the end, also if the test fails.
-struct Service {
+pub struct Service {
     folder: PathBuf,
     children: Vec<Child>,
 }
@@ -28,34 +28,51 @@ impl Drop for Service {
     }
 }
 
+impl Service {
+    /// Starts PipeWire and its session manager in a new folder.
+    pub fn start(root: &Path) -> Result<Self> {
+        let mut service = Self {
+            folder: std::env::temp_dir().join(format!("overseer-pipewire-{}", std::process::id())),
+            children: Vec::new(),
+        };
+        let folder = service.folder.clone();
+        let settings = folder.join("wireplumber/wireplumber.conf.d");
+        std::fs::create_dir_all(&settings).map_err(|error| error.to_string())?;
+        std::fs::copy(
+            root.join("crates/overseer-sound/tests/pipewire/wireplumber.conf"),
+            settings.join("test.conf"),
+        )
+        .map_err(|error| error.to_string())?;
+        for program in ["pipewire", "wireplumber"] {
+            let child = with_folder(&mut Command::new(program), &folder)
+                .stdin(Stdio::null())
+                .spawn()
+                .map_err(|error| format!("Cannot start {program}: {error}"))?;
+            service.children.push(child);
+            wait_for(&folder.join("pipewire-0"))?;
+        }
+        Ok(service)
+    }
+
+    /// The process number of PipeWire itself.
+    pub fn process(&self) -> u32 {
+        self.children[0].id()
+    }
+
+    /// Makes a command use this service.
+    pub fn connect<'a>(&self, command: &'a mut Command) -> &'a mut Command {
+        with_folder(command, &self.folder)
+    }
+}
+
 /// Starts the service and does the test.
 pub fn test(root: &Path) -> Result {
-    let mut service = Service {
-        folder: std::env::temp_dir().join(format!("overseer-pipewire-{}", std::process::id())),
-        children: Vec::new(),
-    };
-    let folder = service.folder.clone();
-    let settings = folder.join("wireplumber/wireplumber.conf.d");
-    std::fs::create_dir_all(&settings).map_err(|error| error.to_string())?;
-    std::fs::copy(
-        root.join("crates/overseer-sound/tests/pipewire/wireplumber.conf"),
-        settings.join("test.conf"),
-    )
-    .map_err(|error| error.to_string())?;
-
-    for program in ["pipewire", "wireplumber"] {
-        let child = with_folder(&mut Command::new(program), &folder)
-            .stdin(Stdio::null())
-            .spawn()
-            .map_err(|error| format!("Cannot start {program}: {error}"))?;
-        service.children.push(child);
-        wait_for(&folder.join("pipewire-0"))?;
-    }
+    let service = Service::start(root)?;
     let arguments = "test --package overseer-sound --locked --test pipewire \
                      -- --ignored --nocapture";
     let arguments: Vec<&str> = arguments.split_whitespace().collect();
     let mut command = cargo_command(root, &arguments);
-    run_command(with_folder(&mut command, &folder), &arguments)
+    run_command(service.connect(&mut command), &arguments)
 }
 
 fn with_folder<'a>(command: &'a mut Command, folder: &Path) -> &'a mut Command {
