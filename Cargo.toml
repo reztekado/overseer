@@ -40,6 +40,14 @@ all = { level = "warn", priority = -1 }
 [profile.dev]
 debug = "line-tables-only"
 
+# The tests of these crates calculate minutes of audio. Without optimization,
+# they are very slow. All the run-time checks of a test build stay on.
+[profile.dev.package]
+overseer-audio.opt-level = 3
+overseer-cpu.opt-level = 3
+overseer-dsp.opt-level = 3
+overseer-sim.opt-level = 3
+
 # The final program: more optimization, and a longer build.
 [profile.release]
 codegen-units = 1

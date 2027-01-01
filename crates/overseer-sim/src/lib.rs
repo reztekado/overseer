@@ -2,4 +2,5 @@
 
 //! Test signals with known values.
 
+pub mod audio;
 pub mod radio;

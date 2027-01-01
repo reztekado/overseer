@@ -136,6 +136,11 @@ dependencies = [
 [[package]]
 name = "overseer-audio"
 version = "0.0.0"
+dependencies = [
+ "overseer-cpu",
+ "overseer-dsp",
+ "overseer-sim",
+]
 
 [[package]]
 name = "overseer-cpu"
