@@ -6,12 +6,18 @@
 //! cargo run --release -p overseer-audio --example measure-wav -- file.wav
 //! ```
 //!
+//! To also measure the speech, add the file with the networks:
+//!
+//! ```text
+//! cargo run --release -p overseer-audio --example measure-wav -- file.wav speech/speech.safetensors
+//! ```
+//!
 //! This is a tool for developers. It reads only usual files, with integers of
 //! 16, 24 or 32 bits, or floating-point numbers of 32 or 64 bits.
 
 use std::error::Error;
 
-use overseer_audio::{Channel, Meter, Spectrum, Window};
+use overseer_audio::{Channel, Meter, Spectrum, SpeechMeter, SpeechNetworks, Window};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let path = std::env::args_os()
@@ -71,6 +77,35 @@ fn main() -> Result<(), Box<dyn Error>> {
     spectrum.process(channels[0], channels[1.min(count - 1)]);
     let bandwidth = spectrum.lines().and_then(|lines| lines.bandwidth(-110.0));
     print("Bandwidth, -110 dB/Hz", bandwidth, "Hz");
+
+    if let Some(networks) = std::env::args_os().nth(2) {
+        let networks = SpeechNetworks::read(&std::fs::read(networks)?)?;
+        measure_speech(&networks, wav.rate, channels[0], channels[1.min(count - 1)])?;
+    }
+    Ok(())
+}
+
+/// Shows the speech clarity and the speech loudness for each second.
+fn measure_speech(
+    networks: &SpeechNetworks,
+    rate: u32,
+    left: &[f64],
+    right: &[f64],
+) -> Result<(), Box<dyn Error>> {
+    let mut meter = SpeechMeter::new(networks, rate)?;
+    println!("Speech, mean of the last 10 s:");
+    let seconds = left.chunks(rate as usize).zip(right.chunks(rate as usize));
+    for (number, (left, right)) in seconds.enumerate() {
+        meter.process(left, right);
+        if let Some(speech) = meter.speech() {
+            println!(
+                "  {:>5} s: clarity {:>3.0} %, loudness {:.1} LUFS",
+                number + 1,
+                speech.clarity,
+                speech.loudness
+            );
+        }
+    }
     Ok(())
 }
 

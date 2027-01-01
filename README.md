@@ -22,6 +22,10 @@ overseer is free software. You can redistribute it and/or modify it under the te
 
 overseer is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. Read the [GNU Affero General Public License](LICENSE) for the details.
 
+### Files from other persons
+
+The folder [`speech/`](speech/README.md) contains trained networks with the licences Apache-2.0 and MIT. The test voice in [`crates/overseer-audio/tests/speech/`](crates/overseer-audio/tests/speech/README.md) has the licence CC BY 4.0.
+
 ### Exception: the logo and other restricted files
 
 **This license does not apply to the files in the [`restricted/`](restricted/) folder.** These files include the overseer logo and icons. They are not part of the software. All rights are reserved, and no use by others is permitted. Read [the notice for the restricted files](restricted/LICENSE.md).

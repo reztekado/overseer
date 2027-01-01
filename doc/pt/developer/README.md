@@ -1,4 +1,4 @@
-<!-- en: fa598669af05a3f8 -->
+<!-- en: 5967b7b8ae577676 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -56,7 +56,7 @@ Você também pode fazer uma verificação de cada vez:
 | `crates/overseer` | O programa: linha de comando e início |
 | `crates/overseer-cpu` | Seleciona as melhores instruções do processador quando o programa inicia |
 | `crates/overseer-dsp` | Filtros, espectro e reamostragem |
-| `crates/overseer-audio` | Loudness, true peak, níveis, estéreo e espectro. Consulte [Medições de áudio](audio-measurements.md) |
+| `crates/overseer-audio` | Loudness, true peak, níveis, estéreo e espectro. Consulte [Medições de áudio](audio-measurements.md) e [Clareza da fala](speech-clarity.md) |
 | `crates/overseer-fm` | MPX, piloto, estéreo e RDS |
 | `crates/overseer-rules` | Lê os limites e compara as medições com eles |
 | `crates/overseer-input` | Streams, arquivos e receptores |
@@ -68,6 +68,7 @@ Você também pode fazer uma verificação de cada vez:
 | `rules` | Os limites, um arquivo para cada norma e edição |
 | `native` | Versão, soma de verificação e opções de cada biblioteca C |
 | `aac` | O código-fonte da biblioteca AAC separada, com a sua própria licença. Consulte [Biblioteca AAC](aac.md) |
+| `speech` | As redes treinadas do medidor de fala, com as suas próprias licenças. Consulte [Clareza da fala](speech-clarity.md) |
 | `web` | Arquivos da página web |
 | `doc/en`, `doc/pt` | Os documentos em inglês e em português |
 | `xtask` | A ferramenta de compilação |

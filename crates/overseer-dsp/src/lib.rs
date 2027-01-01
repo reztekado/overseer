@@ -7,5 +7,6 @@ pub mod decimate;
 pub mod fft;
 pub mod lowpass;
 pub mod peak;
+pub mod resample;
 pub mod sums;
 pub mod window;

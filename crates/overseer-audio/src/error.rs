@@ -13,6 +13,10 @@ pub enum Error {
     NoChannels,
     /// The number of lines of a spectrum is not a power of two from 8 to 2^20.
     Lines(usize),
+    /// The speech meter cannot use this sample rate in Hz.
+    SpeechSampleRate(u32),
+    /// The contents of the file with the speech networks are not correct.
+    SpeechNetworks,
 }
 
 impl fmt::Display for Error {
@@ -27,6 +31,12 @@ impl fmt::Display for Error {
                 f,
                 "a spectrum with {lines} lines is not possible: use a power of two from 8 to 1048576"
             ),
+            Self::SpeechSampleRate(rate) => {
+                write!(f, "the speech meter cannot use the sample rate {rate} Hz")
+            }
+            Self::SpeechNetworks => {
+                write!(f, "the file with the speech networks is not correct")
+            }
         }
     }
 }
