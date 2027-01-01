@@ -110,6 +110,7 @@ struct Filter<'a> {
 
 impl Kernel for Filter<'_> {
     type Output = ();
+    const AVX512: bool = true;
 
     #[inline(always)]
     fn run(self) {

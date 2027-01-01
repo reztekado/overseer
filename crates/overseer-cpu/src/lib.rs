@@ -16,6 +16,16 @@ pub trait Kernel {
     /// The result of the calculation.
     type Output;
 
+    /// Write `false` if the base version is not slower than the AVX version.
+    /// This is usual for whole numbers: AVX has wider instructions only for
+    /// floating-point numbers, and AVX2 has them for all.
+    const AVX: bool = true;
+
+    /// Write `true` if a measurement shows that the AVX-512 version is faster
+    /// than the AVX2 version. If not, the AVX2 version also operates on the
+    /// processors with AVX-512.
+    const AVX512: bool = false;
+
     /// Does the calculation. Write `#[inline(always)]` before this function,
     /// and before each function that it calls in its loops. If not, the
     /// compiler does not use the better instructions there.
@@ -30,9 +40,13 @@ pub struct Instructions(Set);
 enum Set {
     /// The instructions that each target processor has.
     Base,
-    /// Private, so that only `available` can make it, after a check.
+    // Only `available` makes the other values, after a check.
+    #[cfg(target_arch = "x86_64")]
+    Avx,
     #[cfg(target_arch = "x86_64")]
     Avx2,
+    #[cfg(target_arch = "x86_64")]
+    Avx512,
 }
 
 impl Instructions {
@@ -47,7 +61,7 @@ impl Instructions {
     pub fn available() -> impl Iterator<Item = Self> {
         let base = std::iter::once(Self(Set::Base));
         #[cfg(target_arch = "x86_64")]
-        let base = base.chain(is_x86_feature_detected!("avx2").then_some(Self(Set::Avx2)));
+        let base = base.chain(better().into_iter().flatten().map(Self));
         base
     }
 
@@ -58,10 +72,58 @@ impl Instructions {
             Set::Base => kernel.run(),
             #[cfg(target_arch = "x86_64")]
             #[expect(unsafe_code)]
+            // SAFETY: `available` makes this value only if the processor has AVX.
+            Set::Avx if K::AVX => unsafe { avx(kernel) },
+            #[cfg(target_arch = "x86_64")]
+            Set::Avx => kernel.run(),
+            #[cfg(target_arch = "x86_64")]
+            #[expect(unsafe_code)]
             // SAFETY: `available` makes this value only if the processor has AVX2.
             Set::Avx2 => unsafe { avx2(kernel) },
+            #[cfg(target_arch = "x86_64")]
+            #[expect(unsafe_code)]
+            // SAFETY: `available` makes this value only if the processor has
+            // AVX2 and all the AVX-512 parts of the function.
+            Set::Avx512 => unsafe {
+                if K::AVX512 {
+                    avx512(kernel)
+                } else {
+                    avx2(kernel)
+                }
+            },
         }
     }
+}
+
+/// The instructions that are better than the base, if this processor and the
+/// operating system can use them, from slow to fast.
+#[cfg(target_arch = "x86_64")]
+fn better() -> [Option<Set>; 3] {
+    let avx = is_x86_feature_detected!("avx");
+    let avx2 = avx && is_x86_feature_detected!("avx2");
+    // The code does not use VBMI2. But the processors without it are the first
+    // ones with AVX-512 (Skylake-X, Cascade Lake), which decrease their clock
+    // frequency for the wide instructions. They use AVX2.
+    let avx512 = avx2
+        && is_x86_feature_detected!("avx512vbmi2")
+        && is_x86_feature_detected!("avx512f")
+        && is_x86_feature_detected!("avx512bw")
+        && is_x86_feature_detected!("avx512dq")
+        && is_x86_feature_detected!("avx512vl");
+    [
+        avx.then_some(Set::Avx),
+        avx2.then_some(Set::Avx2),
+        avx512.then_some(Set::Avx512),
+    ]
+}
+
+// Do not enable "fma" in these functions. Its instructions round one time and
+// not two times, so the results could be different on each processor.
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx")]
+fn avx<K: Kernel>(kernel: K) -> K::Output {
+    kernel.run()
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -70,14 +132,22 @@ fn avx2<K: Kernel>(kernel: K) -> K::Output {
     kernel.run()
 }
 
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f,avx512bw,avx512dq,avx512vl")]
+fn avx512<K: Kernel>(kernel: K) -> K::Output {
+    kernel.run()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Instructions, Kernel};
 
-    struct Sum<'a>(&'a [u32]);
+    struct Sum<'a, const AVX: bool, const AVX512: bool>(&'a [u32]);
 
-    impl Kernel for Sum<'_> {
+    impl<const AVX: bool, const AVX512: bool> Kernel for Sum<'_, AVX, AVX512> {
         type Output = u32;
+        const AVX: bool = AVX;
+        const AVX512: bool = AVX512;
 
         #[inline(always)]
         fn run(self) -> u32 {
@@ -90,7 +160,8 @@ mod tests {
         let values: Vec<u32> = (0..1000).collect();
         assert!(Instructions::available().any(|x| x == Instructions::best()));
         for instructions in Instructions::available() {
-            assert_eq!(instructions.run(Sum(&values)), 499_500);
+            assert_eq!(instructions.run(Sum::<false, false>(&values)), 499_500);
+            assert_eq!(instructions.run(Sum::<true, true>(&values)), 499_500);
         }
     }
 }

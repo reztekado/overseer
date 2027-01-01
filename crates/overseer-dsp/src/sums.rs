@@ -28,6 +28,7 @@ struct Dot<'a> {
 
 impl Kernel for Dot<'_> {
     type Output = f64;
+    const AVX512: bool = true;
 
     #[inline(always)]
     fn run(self) -> f64 {
@@ -60,6 +61,7 @@ struct SumAndPeak<'a>(&'a [f64]);
 
 impl Kernel for SumAndPeak<'_> {
     type Output = (f64, f64);
+    const AVX512: bool = true;
 
     #[inline(always)]
     fn run(self) -> (f64, f64) {

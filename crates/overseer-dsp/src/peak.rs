@@ -21,7 +21,9 @@ const LENGTH: usize = 64;
 const KAISER: f64 = 7.0;
 
 /// The number of input samples that the processor calculates together.
-const GROUP: usize = 3;
+/// With 4, AVX2 and AVX-512 are faster than with 3. It does not change the
+/// results.
+const GROUP: usize = if cfg!(target_arch = "x86_64") { 4 } else { 3 };
 
 /// Finds the true peak of one channel.
 #[derive(Clone, Debug)]
@@ -127,6 +129,7 @@ struct Peak<'a, const FACTOR: usize> {
 
 impl<const FACTOR: usize> Kernel for Peak<'_, FACTOR> {
     type Output = f32;
+    const AVX512: bool = true;
 
     #[inline(always)]
     fn run(self) -> f32 {
