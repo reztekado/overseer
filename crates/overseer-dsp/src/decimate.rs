@@ -189,6 +189,8 @@ struct Convert<'a> {
 
 impl Kernel for Convert<'_> {
     type Output = ();
+    const AVX: bool = false;
+    const AVX512: bool = true;
 
     #[inline(always)]
     fn run(self) {
@@ -207,6 +209,8 @@ struct Filter<'a> {
 
 impl Kernel for Filter<'_> {
     type Output = ();
+    const AVX: bool = false;
+    const AVX512: bool = true;
 
     #[inline(always)]
     fn run(self) {

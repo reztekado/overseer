@@ -58,6 +58,8 @@ struct Sums<'a>(&'a [u8]);
 
 impl Kernel for Sums<'_> {
     type Output = Converter;
+    const AVX: bool = false;
+    const AVX512: bool = true;
 
     #[inline(always)]
     fn run(self) -> Converter {

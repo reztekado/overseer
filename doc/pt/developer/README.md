@@ -1,4 +1,4 @@
-<!-- en: 09743eed698d30d0 -->
+<!-- en: fa598669af05a3f8 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -107,6 +107,9 @@ O primeiro estágio do receptor FM é o `overseer_dsp::decimate`. Ele seleciona 
 1. Escreva primeiro uma versão de referência simples e correta para os testes.
 2. Para usar as melhores instruções do processador, implemente o `overseer_cpu::Kernel` e inicie-o com `Instructions::best()`. Escreva `#[inline(always)]` antes de `run` e antes das funções que ela chama nos seus laços.
 3. Compare em um teste os resultados de todas as `Instructions::available()`. Eles devem ser iguais em cada bit.
+4. Nos processadores x86, o programa pode usar a versão básica (SSE2), AVX, AVX2 ou AVX-512. Meça cada versão. Defina `Kernel::AVX` e `Kernel::AVX512` para que o cálculo use somente uma versão mais rápida. O AVX-512 nem sempre é mais rápido: por exemplo, o espectro usa AVX2.
+
+A versão AVX-512 funciona em processadores que também têm VBMI2 (Intel Ice Lake ou AMD Zen 4, e posteriores). Os primeiros processadores com AVX-512 reduzem a frequência do clock para as instruções largas, por isso usam AVX2. Nenhuma versão usa as instruções FMA, porque elas arredondam de forma diferente.
 
 ## Bibliotecas C
 

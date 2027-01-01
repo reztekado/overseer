@@ -106,6 +106,9 @@ The first stage of the FM receiver is `overseer_dsp::decimate`. It selects the s
 1. Write a simple and correct reference version for the tests first.
 2. To use the best processor instructions, implement `overseer_cpu::Kernel`, and start it with `Instructions::best()`. Write `#[inline(always)]` before `run` and before the functions that it calls in its loops.
 3. Compare the results of all `Instructions::available()` in a test. They must agree in each bit.
+4. On x86 processors, the program can use the base version (SSE2), AVX, AVX2 or AVX-512. Measure each version. Set `Kernel::AVX` and `Kernel::AVX512` so that the calculation uses only a version that is faster. AVX-512 is not always faster: for example, the spectrum uses AVX2.
+
+The AVX-512 version operates on processors that also have VBMI2 (Intel Ice Lake or AMD Zen 4, and later ones). The first processors with AVX-512 decrease their clock frequency for the wide instructions, so they use AVX2. No version uses the FMA instructions, because they round differently.
 
 ## C libraries
 
