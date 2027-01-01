@@ -15,6 +15,8 @@ use std::f64::consts::{PI, TAU};
 
 use overseer_cpu::{Instructions, Kernel};
 
+use crate::window::kaiser;
+
 /// The sample rate after this stage is the original rate divided by this number.
 pub const DIVISOR: usize = 5;
 
@@ -243,8 +245,7 @@ fn design(wanted: impl Fn(f64) -> f64) -> [[f64; 2]; LENGTH] {
         .collect();
     std::array::from_fn(|n| {
         let time = n as f64 - centre;
-        let window =
-            bessel(KAISER * (1.0 - (time / (centre + 0.5)).powi(2)).sqrt()) / bessel(KAISER);
+        let window = kaiser(KAISER, time / (centre + 0.5));
         let step = 2.0 * edge / STEPS as f64;
         let (mut re, mut im) = (0.0, 0.0);
         for (f, amplitude) in &wanted {
@@ -260,18 +261,6 @@ fn design(wanted: impl Fn(f64) -> f64) -> [[f64; 2]; LENGTH] {
         let factor = window * step * x.sin() / x;
         [re * factor, im * factor]
     })
-}
-
-/// The modified Bessel function of the first kind and order 0.
-fn bessel(x: f64) -> f64 {
-    let (mut sum, mut term) = (1.0, 1.0);
-    let mut n = 1.0;
-    while term > sum * 1e-17 {
-        term *= (x / (2.0 * n)).powi(2);
-        sum += term;
-        n += 1.0;
-    }
-    sum
 }
 
 #[cfg(test)]

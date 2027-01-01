@@ -1,4 +1,4 @@
-<!-- en: 0fa37f33206baa89 -->
+<!-- en: 09743eed698d30d0 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -56,7 +56,7 @@ Você também pode fazer uma verificação de cada vez:
 | `crates/overseer` | O programa: linha de comando e início |
 | `crates/overseer-cpu` | Seleciona as melhores instruções do processador quando o programa inicia |
 | `crates/overseer-dsp` | Filtros, espectro e reamostragem |
-| `crates/overseer-audio` | Loudness, true peak e qualidade de áudio |
+| `crates/overseer-audio` | Loudness, true peak, níveis, estéreo e espectro. Consulte [Medições de áudio](audio-measurements.md) |
 | `crates/overseer-fm` | MPX, piloto, estéreo e RDS |
 | `crates/overseer-rules` | Lê os limites e compara as medições com eles |
 | `crates/overseer-input` | Streams, arquivos e receptores |

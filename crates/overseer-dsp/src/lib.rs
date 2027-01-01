@@ -4,3 +4,8 @@
 
 pub mod converter;
 pub mod decimate;
+pub mod fft;
+pub mod lowpass;
+pub mod peak;
+pub mod sums;
+pub mod window;
