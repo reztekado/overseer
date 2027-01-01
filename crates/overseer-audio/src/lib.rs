@@ -6,6 +6,8 @@
 //!   signal. It gives a [`Step`] each 10 ms, and a [`Summary`] for the full
 //!   measurement.
 //! - [`Spectrum`] measures the spectrum of a stereo signal.
+//! - [`SpeechMeter`] measures how clear speech is, and its loudness. It needs
+//!   two trained networks from a file.
 //!
 //! The functions get samples as `f64`, where 1.0 is full scale (0 dBFS). The
 //! source of the samples is not important. The results have no limits and no
@@ -22,11 +24,13 @@ mod k_weighting;
 mod loudness;
 mod meter;
 mod spectrum;
+mod speech;
 mod stereo;
 
 pub use error::Error;
 pub use meter::{Channel, ChannelStep, ChannelSummary, Meter, Step, Summary};
 pub use spectrum::{Lines, Spectrum, Window};
+pub use speech::{Speech, SpeechMeter, SpeechNetworks};
 pub use stereo::Stereo;
 
 /// The largest magnitude of a sample that the measurements accept (+120 dBFS).

@@ -55,7 +55,7 @@ You can also do one check at a time:
 | `crates/overseer` | The program: command line and start |
 | `crates/overseer-cpu` | Selects the best processor instructions when the program starts |
 | `crates/overseer-dsp` | Filters, spectrum and resampling |
-| `crates/overseer-audio` | Loudness, true peak, levels, stereo and spectrum. Refer to [Audio measurements](audio-measurements.md) |
+| `crates/overseer-audio` | Loudness, true peak, levels, stereo and spectrum. Refer to [Audio measurements](audio-measurements.md) and [Speech clarity](speech-clarity.md) |
 | `crates/overseer-fm` | MPX, pilot, stereo and RDS |
 | `crates/overseer-rules` | Reads the limits, and compares the measurements with them |
 | `crates/overseer-input` | Streams, files and receivers |
@@ -67,6 +67,7 @@ You can also do one check at a time:
 | `rules` | The limits, one file for each standard and edition |
 | `native` | Version, checksum and options of each C library |
 | `aac` | The source of the separate AAC library, with its own license. Refer to [AAC library](aac.md) |
+| `speech` | The trained networks of the speech meter, with their own licences. Refer to [Speech clarity](speech-clarity.md) |
 | `web` | Files of the web page |
 | `doc/en`, `doc/pt` | The documents in English and in Portuguese |
 | `xtask` | The build tool |
