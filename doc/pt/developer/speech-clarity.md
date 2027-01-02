@@ -1,9 +1,9 @@
-<!-- en: 45c8cd554c2a43dd -->
+<!-- en: 7c67c08fd0a5ac49 -->
 # Clareza da fala
 
 O `SpeechMeter`, no crate `overseer-audio`, mede a clareza da fala em relação a música, ruído e distorção, e também o loudness da fala. O valor é menor se a voz estiver muito mais baixa que o programa. É uma estimativa com escala própria. Não é uma norma, por isso não há resultado de aprovação ou reprovação.
 
-As redes e a escala são as do medidor de fala do Desvio75. O programa ainda não o mostra, porque a página web e as configurações não existem.
+As redes são as do medidor de fala do Desvio75. A escala é diferente. O programa ainda não o mostra, porque a página web e as configurações não existem.
 
 ## Método
 
@@ -20,17 +20,34 @@ O medidor faz estas etapas:
 3. A rede Silero VAD encontra as partes com fala. Cada decisão usa 32 ms.
 4. Uma parte de uma rede do Vosk dá a probabilidade de 40 sons da fala a cada 30 ms.
 5. O medidor compara as probabilidades com as de 0,36 s a 0,81 s antes. Na fala clara, elas são muito diferentes. Música ou ruído as tornam parecidas.
-6. A diferença média dos últimos 10 s se torna um valor de 0 % a 100 %.
+6. A diferença média dos últimos 10 s se torna um valor em porcentagem, com uma [escala que segue o STI](#a-escala).
 7. O medidor compara o loudness da fala com o LUFS-L e com o LUFS-I (o loudness integrado desde o início) e diminui o valor se a fala estiver baixa demais.
 
 O loudness da fala é a potência média com ponderação K dos últimos 10 s, somente das partes com fala.
+
+## A escala
+
+A escala segue o índice de transmissão da fala (STI) da IEC 60268-16, em que 100 % é um STI de 1. O STI precisa de um sinal de teste conhecido ou da voz limpa. O medidor não os tem, por isso o valor é somente uma estimativa do STI.
+
+A escala é uma linha reta: 20 % mais 7,3 % para cada unidade da diferença média. Ela vem de 14 vozes, cada uma misturada com ruído rosa, ruído branco, ruído com o espectro da fala e reverberação. O STI de cada mistura foi calculado com as fórmulas da edição 5. O cálculo concorda com casos de teste da norma em até 0,01. Ele não contém o mascaramento entre bandas nem o limiar de audição, porque eles precisam do nível no ouvinte.
+
+| Sinal | Clareza média (menor - maior) | STI calculado |
+|---|---|---|
+| Voz 30 dB acima do ruído rosa | 93 % (77 % - 100 %) | 0,99 |
+| 12 dB acima | 79 % (59 % - 97 %) | 0,79 |
+| 6 dB acima | 65 % (48 % - 84 %) | 0,61 |
+| Mesmo nível | 46 % (34 % - 64 %) | 0,42 |
+| 6 dB abaixo | 29 % (22 % - 39 %) | 0,24 |
+| Somente reverberação de 2 s | 50 % (34 % - 60 %) | 0,44 |
+
+Para uma voz que não está no cálculo da linha, o erro é de 0,08 (RMS) em STI.
 
 ## O nível da voz
 
 O ouvinte ajusta o volume para o programa. Se depois a voz estiver muito mais baixa, o ouvinte precisa mudar o volume, e isso é um problema da transmissão. Por isso, o loudness do programa é a âncora:
 
 - O nível do sinal completo não tem efeito. Com ruído 4 dB abaixo da voz, a clareza em -20 dB concorda com a de 0 dB em até 1 ponto.
-- Uma voz muito mais baixa que o programa recebe um valor menor. As redes sozinhas não fazem isso: elas davam 100 % a uma voz limpa 20 LU abaixo da música.
+- Uma voz muito mais baixa que o programa recebe um valor menor. As redes sozinhas não fazem isso: com a escala do Desvio75, uma voz limpa 20 LU abaixo da música tinha 100 %.
 
 O nível da medição é o do canal. O máximo é 0 dB true peak para um stream e um desvio de ±75 kHz para FM. O volume de escuta do overseer não o muda. Assim, uma diminuição do nível durante uma medição é uma mudança da transmissão, e não do medidor.
 
@@ -74,17 +91,19 @@ cargo run --release -p overseer-audio --example measure-wav -- arquivo.wav speec
 ## Limites conhecidos
 
 - **Em uma entrada analógica de placa de som, uma pessoa pode mudar o ganho.** Se o ganho diminuir durante uma medição, o LUFS-I mantém o valor baixo por muito tempo. Chame `restart` depois dessa mudança. Esse limite não ocorre com streams e FM, porque o nível deles tem um máximo fixo (consulte [O nível da voz](#o-nível-da-voz)).
-- **O LUFS-I também se adapta.** Depois de 60 s de música, uma voz limpa 10 LU mais baixa teve 22 % depois de 10 s, 34 % depois de 60 s, 61 % depois de 120 s e 82 % depois de 300 s. O tempo aumenta com a duração do programa antes da voz.
+- **O LUFS-I também se adapta.** Depois de 60 s de música, uma voz limpa 10 LU mais baixa teve 20 % depois de 10 s, 32 % depois de 60 s, 59 % depois de 120 s e 77 % depois de 300 s. Sem a música, ela teve 97 %. O tempo aumenta com a duração do programa antes da voz.
 - **Fala e música ao mesmo tempo têm um só loudness.** Se a voz estiver baixa sob música contínua, `above_programme` não mostra isso. As redes encontram esse problema.
 - **Os primeiros 0,4 s não têm âncora.** O nível do sinal pode ter um pequeno efeito nos primeiros resultados.
-- **Não houve comparação com ouvintes.** A escala vem de 64 misturas com níveis conhecidos. O valor médio foi de 82 % com a voz 20 dB acima do fundo, 54 % com 4 dB e 21 % com -5 dB.
-- **Cada voz tem o seu próprio valor usual.** As diferenças são de 10 % a 20 %. Compare a mesma voz com ajustes diferentes, e não duas vozes diferentes.
+- **Não houve comparação com ouvintes.** A [escala](#a-escala) vem de valores calculados.
+- **O valor não fica abaixo de 20 % se o único problema for ruído ou reverberação.** Com mais ruído, o medidor não encontra fala, e não há resultado. Somente o nível da voz pode diminuir mais o valor.
+- **Cada voz tem o seu próprio valor usual.** Quase sem ruído (30 dB abaixo da voz), as vozes tiveram de 77 % a 100 %. Compare a mesma voz com ajustes diferentes, e não duas vozes diferentes.
+- **A rede foi treinada para o inglês.** A única voz em português no teste teve 77 % quase sem ruído, que é o menor valor das 14 vozes. Uma voz não mostra se isso é usual para o português.
 - **Rap e algumas músicas contam como fala.**
 - A rede conhece somente os sons da língua. Ela não mostra se o ouvinte conhece as palavras.
 
 ## Diferenças em relação ao Desvio75
 
-O Desvio75 não usa o loudness do programa. Nele, o nível do sinal muda a clareza: a mesma mistura tinha 56 % em 0 dB e 12 % em -20 dB. Antes desta mudança, a clareza concordava com a do Desvio75 em até 0,005 ponto em 44,1, 48 e 96 kHz. O loudness da fala concorda em até 0,03 LU, com uma exceção: acima de 48 kHz, o overseer remove do loudness o áudio acima de 24 kHz, como a BS.1770-6 especifica.
+O Desvio75 não usa o loudness do programa. Nele, o nível do sinal muda a clareza: uma mistura com ruído tinha 56 % em 0 dB e 12 % em -20 dB. A escala também é diferente: no Desvio75, a maioria das vozes claras tem exatamente 100 %, e uma voz 6 dB abaixo do ruído tem aproximadamente 0 %. Antes destas mudanças, a clareza concordava com a do Desvio75 em até 0,005 ponto em 44,1, 48 e 96 kHz. O loudness da fala concorda em até 0,03 LU, com uma exceção: acima de 48 kHz, o overseer remove do loudness o áudio acima de 24 kHz, como a BS.1770-6 especifica.
 
 O `restart` remove todas as amostras e valores guardados, e o LUFS-I começa de novo. O Desvio75 os mantinha depois de uma lacuna.
 
