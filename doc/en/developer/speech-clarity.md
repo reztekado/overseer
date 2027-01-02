@@ -1,8 +1,8 @@
 # Speech clarity
 
-`SpeechMeter` in the crate `overseer-audio` measures how clear the speech is above music, noise and distortion, and the loudness of the speech. This is an estimate with its own scale. It is not a standard, so it gives no Pass or Fail.
+`SpeechMeter` in the crate `overseer-audio` measures how clear the speech is above music, noise and distortion, and the loudness of the speech. The value is lower if the voice is much quieter than the programme. This is an estimate with its own scale. It is not a standard, so it gives no Pass or Fail.
 
-The meter is a port of the speech meter of Desvio75, with the same networks and the same scale. The program does not show it yet, because the web page and the settings do not exist.
+The networks and the scale are those of the speech meter of Desvio75. The program does not show it yet, because the web page and the settings do not exist.
 
 ## Method
 
@@ -15,12 +15,31 @@ The method is LEAP (Listening Effort prediction from Acoustic Parameters). These
 The meter does these steps:
 
 1. It makes a mono signal with 16 kHz.
-2. The network Silero VAD finds the parts with speech. Each decision uses 32 ms.
-3. A part of a Vosk network gives the probability of 40 speech sounds each 30 ms.
-4. The meter compares the probabilities with those of 0.36 s to 0.81 s before. In clear speech, they are very different. Music or noise makes them similar.
-5. The mean difference of the last 10 s becomes a value from 0 % to 100 %.
+2. It changes the level of the full signal to -23 LUFS. The anchor is LUFS-L, which is the loudness of the last 10 s with the two gates of BS.1770-6. The [punch meter](punch.md) uses the same anchor.
+3. The network Silero VAD finds the parts with speech. Each decision uses 32 ms.
+4. A part of a Vosk network gives the probability of 40 speech sounds each 30 ms.
+5. The meter compares the probabilities with those of 0.36 s to 0.81 s before. In clear speech, they are very different. Music or noise makes them similar.
+6. The mean difference of the last 10 s becomes a value from 0 % to 100 %.
+7. The meter compares the loudness of the speech with LUFS-L, and decreases the value if the speech is too quiet.
 
 The speech loudness is the mean K-weighted power of the last 10 s, only from the parts with speech.
+
+## The level of the voice
+
+A listener sets the volume for the programme. If the voice is then much quieter, the listener must change the volume, and this is a problem of the broadcast. Thus LUFS-L is the anchor:
+
+- The volume of the full signal has no effect. With noise 4 dB below the voice, the clarity at -20 dB agrees with that at 0 dB to 1 point.
+- A voice that is much quieter than the programme gets a lower value. The networks alone do not do this: they gave 100 % to a clean voice 20 LU below the music.
+
+`above_programme` is the loudness of the speech minus the mean LUFS-L at the times with speech. Loud music after the voice has thus no effect. The clarity changes with it in this way:
+
+| `above_programme` | Part of the clarity that stays |
+|---|---|
+| -5 LU or more | 100 % |
+| -10 LU | 50 % |
+| -15 LU or less | 0 % |
+
+The start of the range comes from the comfort zone of listeners in [EBU Tech 3343](https://tech.ebu.ch/docs/tech/tech3343.pdf), which goes down to approximately 5 LU below the target. The end of the range is a choice. There was no test with listeners.
 
 ## Use
 
@@ -40,7 +59,9 @@ cargo run --release -p overseer-audio --example measure-wav -- file.wav speech/s
 
 ## Known limits
 
-- **The level of the signal changes the clarity.** With noise 4 dB below the voice, the test voice has a clarity of 56 %. The same mix with a level 20 dB lower has 12 %. A quiet signal can thus show a value that is much too low.
+- **The anchor adapts to a quiet voice.** A clean voice 10 LU below the music before it had 30 % after 5 s, 49 % after 10 s and 96 % after 13 s. Then, the voice is the programme. A long quiet part thus gets a low value only at its start.
+- **Speech and music at the same time have one loudness.** If the voice is quiet below continuous music, `above_programme` does not show it. The networks find this problem.
+- **The first 0.4 s have no anchor.** The level of the signal can have a small effect on the first results.
 - **There was no comparison with listeners.** The scale comes from 64 mixes with known levels. The mean value was 82 % with a voice 20 dB above the background, 54 % with 4 dB and 21 % with -5 dB.
 - **Each voice has its own usual value.** The differences are 10 % to 20 %. Compare the same voice with different settings, and not two different voices.
 - **Rap and some songs count as speech.**
@@ -48,7 +69,7 @@ cargo run --release -p overseer-audio --example measure-wav -- file.wav speech/s
 
 ## Differences from Desvio75
 
-For a test signal of 40 s with speech, music and noise, the clarity agrees with that of Desvio75 to 0.005 points at 44.1, 48 and 96 kHz. The speech loudness agrees to 0.03 LU, with one exception: above 48 kHz, overseer removes the audio above 24 kHz from the loudness, as BS.1770-6 specifies.
+Desvio75 does not use LUFS-L. There, the level of the signal changes the clarity: the same mix had 56 % at 0 dB and 12 % at -20 dB. Before this change, the clarity agreed with that of Desvio75 to 0.005 points at 44.1, 48 and 96 kHz. The speech loudness agrees to 0.03 LU, with one exception: above 48 kHz, overseer removes the audio above 24 kHz from the loudness, as BS.1770-6 specifies.
 
 `restart` removes all the stored samples and values. Desvio75 kept them after a gap.
 

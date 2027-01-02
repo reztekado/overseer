@@ -106,7 +106,8 @@ fn measure_punch(rate: u32, left: &[f64], right: &[f64]) -> Result<(), Box<dyn E
     Ok(())
 }
 
-/// Shows the speech clarity and the speech loudness for each second.
+/// Shows the speech clarity, the speech loudness and its distance from the
+/// programme for each second.
 fn measure_speech(
     networks: &SpeechNetworks,
     rate: u32,
@@ -120,10 +121,11 @@ fn measure_speech(
         meter.process(left, right);
         if let Some(speech) = meter.speech() {
             println!(
-                "  {:>5} s: clarity {:>3.0} %, loudness {:.1} LUFS",
+                "  {:>5} s: clarity {:>3.0} %, loudness {:.1} LUFS, {:+.1} LU",
                 number + 1,
                 speech.clarity,
-                speech.loudness
+                speech.loudness,
+                speech.above_programme
             );
         }
     }
