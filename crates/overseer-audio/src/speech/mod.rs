@@ -77,6 +77,51 @@ impl SpeechNetworks {
     }
 }
 
+/// The three zones of the clarity, for a colour on the display.
+///
+/// The limits are 40 % and 55 %. The zone changes only when the clarity is 3
+/// points after a limit, so that a value near a limit does not change the colour
+/// again and again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpeechZone {
+    /// Green: listeners understand the speech easily.
+    Clear,
+    /// Yellow: listeners need more effort.
+    Problematic,
+    /// Red: listeners do not understand a part of the speech.
+    Unclear,
+}
+
+impl SpeechZone {
+    /// The lowest clarity of the yellow zone and of the green zone.
+    const LIMITS: [f64; 2] = [40.0, 55.0];
+    /// The distance after a limit that is necessary for a change.
+    const MARGIN: f64 = 3.0;
+
+    fn new(clarity: f64) -> Self {
+        let [yellow, green] = Self::LIMITS;
+        if clarity >= green {
+            Self::Clear
+        } else if clarity >= yellow {
+            Self::Problematic
+        } else {
+            Self::Unclear
+        }
+    }
+
+    /// The zone after `self`, which is the zone of the last block.
+    fn next(self, clarity: f64) -> Self {
+        // If the zone stays the same with the margin in one direction, the
+        // value is not far enough from the limit.
+        let [low, high] = [-Self::MARGIN, Self::MARGIN].map(|x| Self::new(clarity + x));
+        if low == self || high == self {
+            self
+        } else {
+            Self::new(clarity)
+        }
+    }
+}
+
 /// The mean values of the speech in the last 10 s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Speech {
@@ -84,6 +129,8 @@ pub struct Speech {
     /// 100 %. It is lower if the speech is much quieter than the programme. This
     /// is an estimate with its own scale, not a standard.
     pub clarity: f64,
+    /// The zone of the clarity.
+    pub zone: SpeechZone,
     /// The loudness of the parts with speech in LUFS.
     pub loudness: f64,
     /// The loudness of the speech above that of the programme in LU. Negative
@@ -127,6 +174,8 @@ pub struct SpeechMeter {
     power: SpeechMean,
     /// The larger one of LUFS-L and LUFS-I at the times with speech.
     programme: SpeechMean,
+    /// The results at the end of the last block.
+    speech: Option<Speech>,
 }
 
 impl SpeechMeter {
@@ -159,6 +208,7 @@ impl SpeechMeter {
             distance: SpeechMean::new(f64::from(RATE) / phones::STEP as f64),
             power: SpeechMean::new(BLOCKS_PER_SECOND as f64),
             programme: SpeechMean::new(BLOCKS_PER_SECOND as f64),
+            speech: None,
             phones,
         })
     }
@@ -214,6 +264,7 @@ impl SpeechMeter {
         self.distance.values.clear();
         self.power.values.clear();
         self.programme.values.clear();
+        self.speech = None;
     }
 
     /// The results of this moment. `None` without speech.
@@ -221,10 +272,20 @@ impl SpeechMeter {
     /// The results start after 2 s of speech, and stop 2 s after its end.
     #[must_use]
     pub fn speech(&self) -> Option<Speech> {
+        self.speech
+    }
+
+    fn results(&self) -> Option<Speech> {
         let loudness = self.power.mean().map(lufs).filter(|x| x.is_finite())?;
         let above_programme = loudness - self.programme.mean()?;
+        let clarity = clarity(self.distance.mean()?) * level_factor(above_programme);
+        let zone = match self.speech {
+            Some(last) => last.zone.next(clarity),
+            None => SpeechZone::new(clarity),
+        };
         Some(Speech {
-            clarity: clarity(self.distance.mean()?) * level_factor(above_programme),
+            clarity,
+            zone,
             loudness,
             above_programme,
         })
@@ -264,6 +325,7 @@ impl SpeechMeter {
         let programme = programme.reduce(f64::max).filter(|_| is_speech);
         self.programme.values.push(programme);
         self.compare_sounds(&audio);
+        self.speech = self.results();
         self.samples.iter_mut().for_each(Vec::clear);
         self.blocks += 1;
     }
@@ -397,9 +459,34 @@ impl Moment {
 mod tests {
     use std::sync::Arc;
 
+    use super::SpeechZone::{Clear, Problematic, Unclear};
     use super::detector::{self, Detector};
     use super::phones::{self, PHONES, PhoneMeter};
-    use super::{SpeechMeter, SpeechNetworks};
+    use super::{SpeechMeter, SpeechNetworks, SpeechZone};
+
+    #[test]
+    fn zones_change_only_after_the_margin() {
+        let first = [100.0, 55.0, 54.9, 40.0, 39.9, 0.0].map(SpeechZone::new);
+        let expected = [Clear, Clear, Problematic, Problematic, Unclear, Unclear];
+        assert_eq!(first, expected);
+
+        let mut zone = Clear;
+        for (clarity, expected) in [
+            (52.1, Clear),
+            (51.9, Problematic),
+            (57.9, Problematic),
+            (58.1, Clear),
+            (36.0, Unclear),
+            (42.9, Unclear),
+            (43.1, Problematic),
+            (37.1, Problematic),
+            (36.9, Unclear),
+            (70.0, Clear),
+        ] {
+            zone = zone.next(clarity);
+            assert_eq!(zone, expected, "{clarity}");
+        }
+    }
 
     /// The expected values are from the original networks with ONNX Runtime and
     /// a Kaldi calculation in Python.

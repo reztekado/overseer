@@ -35,7 +35,7 @@ pub use error::Error;
 pub use meter::{Channel, ChannelStep, ChannelSummary, Meter, Step, Summary};
 pub use punch::{Punch, PunchMeter};
 pub use spectrum::{Lines, Spectrum, Window};
-pub use speech::{Speech, SpeechMeter, SpeechNetworks};
+pub use speech::{Speech, SpeechMeter, SpeechNetworks, SpeechZone};
 pub use stereo::Stereo;
 
 /// The largest magnitude of a sample that the measurements accept (+120 dBFS).
