@@ -25,6 +25,8 @@ fn rds(deviation_hz: f64, phase_degrees: f64, offset_hz: f64) -> Rds {
     Rds {
         deviation_hz,
         subcarrier_hz: 57e3 + offset_hz,
+        periods: 48.0,
+        delay: 0.0,
         phase_degrees,
         bits: bits(&message()),
     }
@@ -213,7 +215,7 @@ fn the_radio_path_does_not_change_the_result() {
                         deviation_hz,
                     })
                     .collect(),
-                rds: Some(rds(2000.0, 90.0, 0.0)),
+                rds: vec![rds(2000.0, 90.0, 0.0)],
             }],
             seed: 9,
         };

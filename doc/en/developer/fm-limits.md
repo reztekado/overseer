@@ -21,6 +21,8 @@ Each value has an uncertainty, which is an `Interval`. A value near a limit is t
 | MPX power | 0 dBr in each 60 s (BS.412-9, 2.5.1) | No limit |
 | Pilot deviation | 8 % to 10 % of 75 kHz: 6.0 to 7.5 kHz (BS.450-4, 2.2.2.4) | The same (1.1.7 b) |
 | Pilot frequency | 19 000 Hz ±2 Hz, one half of 38 kHz ±4 Hz (BS.450-4, 2.2.2) | 19 000 Hz ±2 Hz (1.1.7 b) |
+| Secondary channels with RDS, sum of the levels | No limit in the code | 20 % (15 kHz) in stereo, 30 % (22.5 kHz) in mono (1.1.8 c) |
+| Secondary channels above 75 kHz, sum of the levels | No limit in the code | 10 % (7.5 kHz) (1.1.8 d) |
 
 The program does not know the power of the station. For the ITU, a carrier error between 2000 Hz and 3000 Hz is thus `NotSure`.
 
@@ -28,8 +30,14 @@ The program does not know the power of the station. For the ITU, a carrier error
 
 - A peak is frequent if it occurs more than 15 times in one minute. Anatel permits rare peaks above the limit.
 - The limit of 110 % (82.5 kHz) applies only if the station has stereo and a secondary channel from 53 to 99 kHz, for example RDS. The ITU has no such exception.
-- overseer [finds RDS](rds.md), but no other secondary channels. For a stereo station without RDS, a value between 75 kHz and 82.5 kHz is thus `NotSure`.
+- overseer [finds RDS](rds.md). It also finds [other signals](secondary-channels.md), but distortion can cause them. For a stereo station without RDS, a value between 75 kHz and 82.5 kHz is thus `NotSure`.
 - The act gives no method and no minimum time. The result is for the time of the measurement only.
+
+### The secondary channels
+
+- The sum contains RDS and all the signals that overseer [finds from 60 to 99 kHz](secondary-channels.md).
+- The level of a signal of an unknown type is not exact, and distortion can cause it. Thus the program uses a range from zero to its largest possible level.
+- In mono, channels from 20 kHz are possible. overseer does not find those below 60 kHz, so the result for the sum is `NotSure` or `Outside`.
 
 ## Which Anatel act applies
 
@@ -50,7 +58,7 @@ The example `fm-tuner` shows the two results for each value. It uses these uncer
 | MPX power | 0.2 dB from -2 to +2 dBr, 0.4 dB for other values (SM.1268-5, Table 4) |
 | Pilot deviation | 0.1 kHz. This is an estimate, without a calibrated instrument |
 
-Noise, reflections and other stations change the deviation, the MPX power and the pilot deviation. The program cannot examine them yet. Thus these results are "not sure" until you confirm that the reception agrees with SM.1268-5, Annex 2, § 2:
+Noise, reflections and other stations change the deviation, the MPX power, the pilot deviation and the secondary channels. The program cannot examine them yet. Thus these results are "not sure" until you confirm that the reception agrees with SM.1268-5, Annex 2, § 2:
 
 ```
 cargo run --release -p overseer-fm --example fm-tuner -- 104.5 20.7 900 --ppm -2.66 0.26 --good-reception
@@ -67,8 +75,6 @@ The code does not contain these limits, because their measurements do not exist 
 | Stereo separation, 50 Hz to 15 kHz | Better than 29.7 dB | 1.1.7, note |
 | Crosstalk between the main and the stereo channel | 40 dB below 90 % modulation | 1.1.7 m, n |
 | Stereo subcarrier | 38 000 Hz ±4 Hz, residual modulation less than 1 % | 1.1.7 c, e |
-| Secondary channels, total | 20 % in stereo, 30 % in mono | 1.1.8 c |
-| Secondary channels above 75 kHz, total | 10 % | 1.1.8 d |
 | Range of the secondary channels | 53 to 99 kHz in stereo, 20 to 99 kHz in mono | 1.1.8 a |
 | RDS subcarrier | 57 kHz ±6 Hz, phase ±10° from the third harmonic of the pilot | Anexo III, 4.1 and 4.2 |
 | Audio distortion, 50 Hz to 15 kHz | 2.5 % | 1.1.4 |

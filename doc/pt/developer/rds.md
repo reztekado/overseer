@@ -1,4 +1,4 @@
-<!-- en: 9740dcf427575ae5 -->
+<!-- en: 9b4af5f4ac886488 -->
 # Receptor de RDS
 
 O `overseer_fm::rds::Receiver` encontra os dados de RDS no sinal MPX do [sintonizador FM](fm-tuner.md). Ele também mede o nível, a frequência e a fase da subportadora. O `overseer_fm::rds::data::Decoder` dá o significado dos dados.
@@ -91,7 +91,7 @@ Com erros aleatórios, as pequenas diferenças em relação a um receptor perfei
 
 ## Limites conhecidos
 
-- O receptor não usa as subportadoras superiores do RDS2.
+- O receptor não decodifica as subportadoras superiores do RDS2. Outra parte [as encontra e mede](secondary-channels.md).
 - As mensagens do Traffic Message Channel (TMC) estão em outra norma. O decodificador só mostra que a estação tem essa aplicação.
 - O decodificador não compara o relógio com a hora correta, e não dá o nome do país.
 - Reflexões (multipath) mudam o nível e a fase. O receptor não as detecta.

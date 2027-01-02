@@ -74,6 +74,8 @@ pub struct Counts {
 /// Finds the blocks in the bits. Refer to the description of the module.
 #[derive(Clone, Debug)]
 pub struct Synchronizer {
+    /// If the groups have the type C. Their block 2 does not show the version.
+    type_c: bool,
     /// The last bits. The newest one is bit 0.
     bits: u32,
     /// The symbols with a low level. The newest one is bit 0.
@@ -97,6 +99,7 @@ impl Synchronizer {
     #[must_use]
     pub fn new() -> Self {
         Self {
+            type_c: false,
             bits: 0,
             weak: 0,
             count: 0,
@@ -108,11 +111,23 @@ impl Synchronizer {
         }
     }
 
+    /// For the upper streams of RDS2. They have groups of the type C, where the
+    /// block 2 contains only data. The block 3 can have each of its two offsets.
+    /// For this reason, the receiver does not correct the block 3.
+    pub(crate) fn type_c() -> Self {
+        Self {
+            type_c: true,
+            ..Self::new()
+        }
+    }
+
     /// Discards the position, but not the counts. Call this after a gap.
     pub fn restart(&mut self) {
-        let counts = self.counts;
-        *self = Self::new();
-        self.counts = counts;
+        *self = Self {
+            type_c: self.type_c,
+            counts: self.counts,
+            ..Self::new()
+        };
     }
 
     /// Starts the counts again.
@@ -208,7 +223,8 @@ impl Synchronizer {
         let word = self.bits & MASK;
         let data = (word >> 10) as u16;
         let rest = remainder(word);
-        let offset = match (number, self.group[1].data()) {
+        let second = self.group[1].data().filter(|_| !self.type_c);
+        let offset = match (number, second) {
             (2, Some(second)) if second & 0x0800 != 0 => OFFSET_3_B,
             // The version is not known, so only a correct block is possible.
             (2, None) => {

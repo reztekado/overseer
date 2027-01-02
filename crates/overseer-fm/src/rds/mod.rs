@@ -19,40 +19,23 @@ mod carrier;
 pub mod data;
 pub mod frequencies;
 mod front;
+pub(crate) mod stream;
 mod text;
 mod timing;
 
 use std::collections::VecDeque;
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::PI;
 
 use crate::pilot::{Detector, SMALLEST_HZ, fit};
 use blocks::{Group, Synchronizer};
-use carrier::{Aligned, Carrier};
-use front::{DIVISOR, Front, LENGTH};
-use timing::{Symbol, Timing};
+use stream::{DIVISOR, LENGTH, SECTION, Stream, Values};
 
-/// The nominal frequency of the subcarrier and the sample rate, in Hz.
-const SUBCARRIER_HZ: f64 = 57e3;
-const SAMPLE_RATE: f64 = 480e3;
-
-/// The signal is divided into sections of this length: 10 ms for 480 kS/s.
-const SECTION: usize = 4800;
 /// The sections in one second.
 const SECOND: usize = 100;
 /// The pilot vectors of this number of sections stay in the memory. The symbols come
 /// up to 0.8 s later than the pilot.
 const PILOTS: usize = 250;
 
-/// The symbols in one second.
-const SYMBOLS: usize = 1188;
-
-/// A symbol with less than this part of the mean level is weak.
-const WEAK: f64 = 0.5;
-
-/// The error of the level, as a part of the level. Without noise, it is less than
-/// 0.1 % for the pulse shape of the standard. But encoders can have a different
-/// shape: for one real station, the level was 0.9 % too low.
-const LEVEL_ERROR: f64 = 0.02;
 /// The error of the phase in degrees. It is less than 0.1 in the tests without noise.
 /// The rest is a reserve, because there was no comparison with a calibrated
 /// instrument.
@@ -114,16 +97,7 @@ pub struct Receiver {
     /// The vectors of the pilot in the last sections.
     pilots: VecDeque<[f64; 2]>,
     weights: Vec<f64>,
-    front: Front,
-    timing: Timing,
-    carrier: Carrier,
-    timed: Vec<Symbol>,
-    aligned: Vec<Aligned>,
-    /// The symbols of the last second.
-    symbols: VecDeque<Aligned>,
-    /// The mean level of the last symbols.
-    level: f64,
-    blocks: Synchronizer,
+    stream: Stream,
 }
 
 impl Receiver {
@@ -139,14 +113,7 @@ impl Receiver {
             detector: Detector::new(SECTION),
             pilots: VecDeque::with_capacity(PILOTS + 1),
             weights: (0..SECOND).map(|n| weight(n) / sum).collect(),
-            front: Front::new(),
-            timing: Timing::new(),
-            carrier: Carrier::new(),
-            timed: Vec::new(),
-            aligned: Vec::new(),
-            symbols: VecDeque::with_capacity(SYMBOLS + 1),
-            level: 0.0,
-            blocks: Synchronizer::new(),
+            stream: Stream::new(0),
         }
     }
 
@@ -156,30 +123,29 @@ impl Receiver {
         self.samples.clear();
         self.sections = 0;
         self.pilots.clear();
-        self.front.restart();
-        self.timing.restart();
-        self.carrier.restart();
-        self.symbols.clear();
-        self.level = 0.0;
-        self.blocks.restart();
+        self.stream.restart();
+    }
+
+    pub(crate) fn stream(&self) -> &Stream {
+        &self.stream
     }
 
     /// The position and the errors of the blocks.
     #[must_use]
     pub fn blocks(&self) -> &Synchronizer {
-        &self.blocks
+        &self.stream.blocks
     }
 
     /// If the signal contains RDS. This is also `true` for a signal that is too weak
     /// for most of the data, but noise does not give `true`.
     #[must_use]
     pub fn has_rds(&self) -> bool {
-        self.blocks.error_rate().is_some_and(|rate| rate < 0.9)
+        self.stream.is_rds()
     }
 
     /// Starts the counts of the blocks again.
     pub fn reset(&mut self) {
-        self.blocks.reset();
+        self.stream.blocks.reset();
     }
 
     /// Adds the output of the tuner, in Hz. The function gives each group to
@@ -205,79 +171,33 @@ impl Receiver {
         self.pilots
             .push_back(self.detector.section(&self.samples[..SECTION]));
         self.sections += 1;
-        for start in (0..SECTION).step_by(DIVISOR) {
-            let sample = self.front.next(&self.samples[start..][..LENGTH]);
-            self.timing.add(sample, &mut self.timed);
-        }
-        for symbol in self.timed.drain(..) {
-            self.carrier.add(symbol, &mut self.aligned);
-        }
-        for symbol in self.aligned.drain(..) {
-            let level = symbol.level.abs();
-            self.level += (level - self.level) / 128.0;
-            let last = self.symbols.back().copied();
-            if self.symbols.len() == SYMBOLS {
-                self.symbols.pop_front();
-            }
-            self.symbols.push_back(symbol);
-            if let Some(last) = last {
-                // The encoder changes the symbol for a 1 (differential coding).
-                let bit = (symbol.level < 0.0) != (last.level < 0.0);
-                if let Some(group) = self.blocks.add(bit, level < WEAK * self.level) {
-                    output(group);
-                }
-            }
-        }
+        self.stream.section(&self.samples, output);
     }
 
     /// The values of the last second. They are `None` if the receiver does not know
     /// the position of the blocks, because without RDS the values have no sense.
     #[must_use]
     pub fn measurement(&self) -> Option<Measurement> {
-        if !self.blocks.is_synchronized() || self.symbols.len() < SYMBOLS {
-            return None;
-        }
-        let count = SYMBOLS as f64;
-        let mean = |f: &dyn Fn(&Aligned) -> f64| self.symbols.iter().map(f).sum::<f64>() / count;
-        // The noise at a right angle to the carrier has the same power as the noise
-        // in the level. The difference is the level without noise. A mean of the
-        // magnitudes would be too high for a weak signal.
-        let noise_power = mean(&|x| x.noise * x.noise);
-        let level = (mean(&|x| x.level * x.level) - noise_power).max(0.0).sqrt();
-        let noise = noise_power.sqrt();
-        let magnitude = mean(&|x| x.level.abs());
-        let spread = (mean(&|x| x.level * x.level) - magnitude * magnitude)
-            .max(0.0)
-            .sqrt();
-        if level == 0.0 {
-            return None;
-        }
-
-        // The line through the phases gives the frequency.
-        let middle = mean(&|x| x.time);
-        let phase = mean(&|x| x.phase);
-        let slope =
-            mean(&|x| (x.time - middle) * (x.phase - phase)) / mean(&|x| (x.time - middle).powi(2));
-        let factor = self.sample_rate / SAMPLE_RATE;
-        let rate = SAMPLE_RATE / DIVISOR as f64;
+        let values = self.stream.values(self.sample_rate)?;
         Some(Measurement {
-            deviation_hz: level,
-            deviation_uncertainty_hz: LEVEL_ERROR * level + 2.0 * spread / count.sqrt(),
-            frequency_hz: (SUBCARRIER_HZ + slope * rate / TAU) * factor,
-            signal_to_noise_db: 20.0 * (level / noise).log10(),
-            phase: self.phase(middle, level, noise),
+            deviation_hz: values.deviation_hz,
+            deviation_uncertainty_hz: values.deviation_uncertainty_hz,
+            frequency_hz: values.frequency_hz,
+            signal_to_noise_db: values.signal_to_noise_db,
+            phase: self.phase(&values),
         })
     }
 
-    /// The phase to the pilot. `middle` is the mean time of the symbols.
-    fn phase(&self, middle: f64, level: f64, noise: f64) -> PilotPhase {
+    /// The phase to the pilot.
+    fn phase(&self, values: &Values) -> PilotPhase {
+        let level = values.deviation_hz;
         // The time in samples of the MPX signal. A section has the time of its
         // middle.
         let time = |symbol: f64| symbol * DIVISOR as f64 + (LENGTH / 2) as f64;
         let sections = |time: f64| (time - (SECTION - 1) as f64 / 2.0) / SECTION as f64;
         // The second of the pilot with the same middle as the symbols.
         let first = self.sections - self.pilots.len();
-        let start = (sections(time(middle)) - (SECOND - 1) as f64 / 2.0).round();
+        let start = (sections(time(values.middle)) - (SECOND - 1) as f64 / 2.0).round();
         let start = (start.max(0.0) as usize).clamp(first, first.max(self.sections - SECOND));
         let vectors: Vec<[f64; 2]> = self
             .pilots
@@ -294,19 +214,19 @@ impl Receiver {
             return PilotPhase::NoPilot;
         }
         let (mut re, mut im) = (0.0, 0.0);
-        for symbol in &self.symbols {
+        for symbol in &self.stream.symbols {
             let section = sections(time(symbol.time)) - start as f64;
             let angle = symbol.phase - 3.0 * (pilot.phase + pilot.turn * section);
             let (sin, cos) = angle.sin_cos();
             re += symbol.level.abs() * cos;
             im += symbol.level.abs() * sin;
         }
-        let count = self.symbols.len() as f64;
+        let count = self.stream.symbols.len() as f64;
         if re.hypot(im) / count < LOCKED * level {
             return PilotPhase::NotLocked;
         }
         let degrees = im.atan2(re).to_degrees();
-        let rds = noise / level / count.sqrt();
+        let rds = 10_f64.powf(-values.signal_to_noise_db / 20.0) / count.sqrt();
         PilotPhase::Locked {
             degrees: (degrees + 45.0).rem_euclid(180.0) - 45.0,
             uncertainty: PHASE_ERROR + 2.0 * rds.hypot(3.0 * pilot.phase_noise).to_degrees(),

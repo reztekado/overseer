@@ -41,6 +41,21 @@ pub fn deviation(frequent_peak_hz: Interval, secondary: Option<bool>) -> Verdict
     frequent_peak_hz.at_most(strict, loose)
 }
 
+/// The sum of the deviations of all the secondary channels, in Hz. Item 1.1.8 c):
+/// not more than 20 % in stereo, and 30 % in mono.
+#[must_use]
+pub fn secondary_channels(sum_hz: Interval, stereo: bool) -> Verdict {
+    let limit = if stereo { 0.2 } else { 0.3 } * FULL_HZ;
+    sum_hz.at_most(limit, limit)
+}
+
+/// The sum of the deviations of the secondary channels above 75 kHz, in Hz. Item
+/// 1.1.8 d): not more than 10 %.
+#[must_use]
+pub fn secondary_channels_above_75_khz(sum_hz: Interval) -> Verdict {
+    sum_hz.at_most(0.1 * FULL_HZ, 0.1 * FULL_HZ)
+}
+
 /// The deviation that the pilot of a stereo station causes, in Hz. Item 1.1.7
 /// b): from 8 % to 10 %.
 #[must_use]
@@ -73,6 +88,23 @@ mod tests {
             assert_eq!(result(Some(false)), without, "{khz}");
             assert_eq!(result(None), unknown, "{khz}");
             assert_eq!(result(Some(true)), with, "{khz}");
+        }
+    }
+
+    #[test]
+    fn the_sum_of_the_secondary_channels_has_two_limits() {
+        for (hz, stereo, mono, above) in [
+            (7400.0, Inside, Inside, Inside),
+            (7600.0, Inside, Inside, Outside),
+            (14_990.0, Inside, Inside, Outside),
+            (15_005.0, NotSure, Inside, Outside),
+            (15_100.0, Outside, Inside, Outside),
+            (22_600.0, Outside, Outside, Outside),
+        ] {
+            let sum = Interval::new(hz, 10.0);
+            assert_eq!(secondary_channels(sum, true), stereo, "{hz}");
+            assert_eq!(secondary_channels(sum, false), mono, "{hz}");
+            assert_eq!(secondary_channels_above_75_khz(sum), above, "{hz}");
         }
     }
 
