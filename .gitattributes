@@ -15,3 +15,5 @@ crates/*/vendor/** -text linguist-vendored
 *.safetensors binary
 *.wav binary
 *.loas binary
+*.mp4 binary
+*.ts binary

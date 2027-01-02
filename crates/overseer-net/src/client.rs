@@ -79,6 +79,7 @@ impl fmt::Debug for Client {
 /// The answer to a request. It closes the connection when it goes away.
 pub struct Response<'a> {
     client: &'a Client,
+    status: u16,
     headers: HeaderMap,
     body: Incoming,
     address: Address,
@@ -145,7 +146,7 @@ impl Client {
     pub fn get(
         &self,
         address: &Address,
-        headers: &[(&'static str, &'static str)],
+        headers: &[(&'static str, &str)],
     ) -> Result<Response<'_>, Error> {
         let mut address = address.clone();
         let mut redirects = Vec::new();
@@ -161,6 +162,7 @@ impl Client {
                 status if status.is_success() => {
                     return Ok(Response {
                         client: self,
+                        status: head.status.as_u16(),
                         headers: head.headers,
                         body,
                         address,
@@ -204,7 +206,7 @@ impl Client {
     async fn request(
         &self,
         address: &Address,
-        headers: &[(&'static str, &'static str)],
+        headers: &[(&'static str, &str)],
     ) -> Result<(hyper::Response<Incoming>, SocketAddr, Times), Error> {
         let Open {
             connection,
@@ -230,7 +232,7 @@ impl Client {
         for (name, value) in headers {
             map.insert(
                 HeaderName::from_static(name),
-                HeaderValue::from_static(value),
+                HeaderValue::from_str(value).expect("the value is permitted in HTTP"),
             );
         }
 
@@ -270,6 +272,11 @@ impl Drop for Client {
 }
 
 impl Response<'_> {
+    /// The HTTP code. It is always a success, for example 200.
+    pub fn status(&self) -> u16 {
+        self.status
+    }
+
     /// The address that gave the data, after all the redirects.
     pub fn address(&self) -> &Address {
         &self.address

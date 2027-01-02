@@ -9,3 +9,5 @@ These files contain our own calculated signal, and no radio programme: a tone of
 | `stereo.oga` | FLAC in Ogg, 16 bits, one frame in each page |
 
 We made them with FFmpeg 6.1.1 and its encoders libopus and flac.
+
+`aac.ts` and `aac.mp4` contain the frames of `crates/overseer-aac-sys/tests/streams/he-aac-v2.aac` four times, in MPEG-TS and in fragmented MP4. FFmpeg only changed the container.

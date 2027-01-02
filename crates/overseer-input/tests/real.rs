@@ -10,6 +10,8 @@ use overseer_input::stream::{Decoder, Format, Interruption, Output};
 
 const SIGNAL: &[u8] = include_bytes!("../../overseer-aac-sys/src/test-signal.aac");
 const HE_AAC_V2: &[u8] = include_bytes!("../../overseer-aac-sys/tests/streams/he-aac-v2.aac");
+const TS: &[u8] = include_bytes!("streams/aac.ts");
+const MP4: &[u8] = include_bytes!("streams/aac.mp4");
 
 fn library() -> Library {
     let path = std::env::var_os("OVERSEER_AAC_LIBRARY").expect("use cargo xtask test-aac");
@@ -23,13 +25,14 @@ struct Found {
     /// The codec and the interruption of each frame, without repetitions.
     log: Vec<(&'static str, Option<Interruption>)>,
     frames: usize,
+    formats: Vec<Format>,
 }
 
 fn decode(decoder: &mut Decoder, data: &[u8]) -> Found {
     let mut found = Found::default();
     for part in data.chunks(1460) {
         decoder.decode(part, |output| match output {
-            Output::Format(format) => assert_eq!(format, Format::Adts),
+            Output::Format(format) => found.formats.push(format),
             Output::Title(title) => panic!("{title:?}"),
             Output::NotDecoded(reason) => panic!("{reason}"),
             Output::Audio(audio) => {
@@ -108,4 +111,26 @@ fn waits_for_the_stereo_data() {
     }
     let measured = found.samples.len() / (2 * 2048);
     assert_eq!(found.frames - measured, 24, "{:?}", found.log);
+}
+
+/// The containers of HLS give the same samples as the frames with headers.
+#[test]
+#[ignore = "needs the real AAC library"]
+fn reads_the_containers() {
+    let direct = decode(&mut Decoder::new(Some(library())), &HE_AAC_V2.repeat(4));
+    assert_eq!(direct.formats, [Format::Adts]);
+    for (data, formats) in [
+        (TS, vec![Format::Ts, Format::Adts]),
+        (MP4, vec![Format::Mp4]),
+    ] {
+        let found = decode(&mut Decoder::new(Some(library())), data);
+        assert_eq!(found.formats, formats);
+        assert_eq!(found.log.last(), direct.log.last());
+        // With headers, the decoder waits for the next one.
+        let count = direct.samples.len();
+        assert!(count > 1000 && found.samples.len() >= count, "{count}");
+        for (a, b) in direct.samples.iter().zip(&found.samples) {
+            assert!((a - b).abs() < 1e-4, "{a} {b}");
+        }
+    }
 }
