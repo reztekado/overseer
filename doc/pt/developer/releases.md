@@ -1,4 +1,4 @@
-<!-- en: c2ace35b205c9eef -->
+<!-- en: 948cdd93347f26f0 -->
 # Branches e lançamentos
 
 Esta página contém as regras para os branches. Ainda não há um lançamento final do overseer. Os passos para publicar os arquivos dele virão com o primeiro. Há somente a [compilação de teste](#a-compilação-de-teste).
@@ -42,6 +42,7 @@ Os arquivos publicados devem ser os mesmos que passaram nos testes da execução
 Depois de cada merge em `main`, se todas as verificações passarem, o workflow `.github/workflows/test-build.yml` gera os arquivos para testes feitos por pessoas. Ele os publica no lançamento [Test build](https://github.com/reztekado/overseer/releases/tag/test). As instruções para o usuário estão em [Programas de teste](../user/test-programs.md).
 
 - Há somente uma compilação de teste. Cada nova substitui a antiga e move a tag `test`. Os nomes dos arquivos não mudam.
+- Se `main` tem um commit mais novo no fim de uma execução, ela não publica nada. A execução do commit mais novo faz isso.
 - Ela contém o `overseer` e todos os programas das pastas `examples`. Um programa novo entra nela automaticamente. Adicione-o às instruções para o usuário.
 - A biblioteca AAC tem o seu próprio arquivo zip. Ela nunca deve estar no arquivo zip dos programas, porque a licença dela não é compatível com a GPL. Veja [Biblioteca AAC](aac.md).
 - O workflow nunca usa um cache. Ele compila na versão mais antiga do Fedora com suporte e depois inicia os programas dos mesmos arquivos zip em cada sistema.

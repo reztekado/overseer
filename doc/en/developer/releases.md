@@ -41,6 +41,7 @@ The files that you publish must be the same files that passed the tests in the r
 After each merge into `main`, if all the checks pass, the workflow `.github/workflows/test-build.yml` makes the files for tests by persons. It publishes them in the release [Test build](https://github.com/reztekado/overseer/releases/tag/test). The user instructions are in [Programs for tests](../user/test-programs.md).
 
 - There is only one test build. Each new one replaces the old one and moves the tag `test`. The names of the files stay the same.
+- If `main` has a newer commit at the end of a run, this run publishes nothing. The run of the newer commit does it.
 - It contains `overseer` and all the programs in the folders `examples`. A new program goes into it automatically. Add it to the user instructions.
 - The AAC library has its own zip file. It must never be in the zip file of the programs, because its licence does not agree with the GPL. Refer to [AAC library](aac.md).
 - The workflow never uses a cache. It compiles on the oldest supported Fedora release, and then starts the programs of the same zip files on each system.
