@@ -1,4 +1,4 @@
-<!-- en: 0f54fda880d9b57a -->
+<!-- en: 2499920f0526a6c7 -->
 # Biblioteca AAC
 
 O overseer não contém um decodificador AAC. A licença do decodificador não é compatível com a licença GPL do driver do RTL-SDR, e o AAC pode precisar de uma licença de patente. Por isso, o decodificador é uma biblioteca separada. Nós publicamos somente o código-fonte, e cada usuário compila a biblioteca. As instruções para o usuário estão em [aac/README.md](../../../aac/README.md).
@@ -29,7 +29,7 @@ No HE-AAC v2, o primeiro quadro pode ter o nome HE-AAC, porque o decodificador e
 
 ## Testes
 
-O comando `cargo xtask test` usa uma biblioteca simulada sem AAC, para que as verificações no GitHub não precisem do decodificador. Ele testa uma biblioteca correta, um arquivo ausente, um arquivo danificado, uma versão incorreta e áudio incorreto.
+O comando `cargo xtask test` usa uma biblioteca simulada sem AAC, por isso não precisa do decodificador. Ele testa uma biblioteca correta, um arquivo ausente, um arquivo danificado, uma versão incorreta e áudio incorreto.
 
 Este comando compila a biblioteca real na pasta `target` e a testa no seu computador. Leia primeiro [aac/README.md](../../../aac/README.md):
 
@@ -37,11 +37,24 @@ Este comando compila a biblioteca real na pasta `target` e a testa no seu comput
 cargo xtask test-aac
 ```
 
-Use-o depois de cada alteração em `aac`, porque o GitHub não compila essa pasta. Para decodificar um arquivo com cabeçalhos ADTS ou LOAS e ver os dados e os níveis dele, use o programa de teste:
+Para testar uma biblioteca já compilada, informe o caminho dela: `cargo xtask test-aac <biblioteca>`.
+
+Os testes usam um tom que nós calculamos, em AAC-LC, HE-AAC, HE-AAC v2 e xHE-AAC. Nós fizemos esses streams com os codificadores do mesmo código-fonte da Fraunhofer. Não adicione gravações de emissoras ao repositório.
+
+Para decodificar um arquivo com cabeçalhos ADTS ou LOAS e ver os dados e os níveis dele, use o programa de teste:
 
 ```
 cargo run --release -p overseer-aac-sys --example aac-test -- <biblioteca> <arquivo>
 ```
+
+## As verificações no GitHub
+
+O job "AAC library" compila a biblioteca real com `aac/build.sh` e `aac/build.cmd`, nos mesmos sistemas dos outros testes. Depois, ele faz os testes acima. Ele é executado para uma alteração proposta que pode ter efeito na biblioteca, depois de cada merge e para cada lançamento.
+
+A biblioteca compilada deve desaparecer com o computador do job. Estas duas verificações garantem isso:
+
+- `cargo xtask workflows` recusa um job que tem a biblioteca real e usa uma action que pode armazenar arquivos. Somente a action de checkout é permitida nele.
+- O job "Code check and tests", que grava o cache, para com um erro se encontra um decodificador compilado nas pastas do cache.
 
 ## Altere a versão do decodificador
 

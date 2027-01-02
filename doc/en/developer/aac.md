@@ -28,7 +28,7 @@ In HE-AAC v2, the first frame can have the name HE-AAC, because the decoder find
 
 ## Tests
 
-`cargo xtask test` uses a simulated library without AAC, so that the checks on GitHub do not need the decoder. It tests a correct library, a missing file, a damaged file, an incorrect version and incorrect audio.
+`cargo xtask test` uses a simulated library without AAC, so that it does not need the decoder. It tests a correct library, a missing file, a damaged file, an incorrect version and incorrect audio.
 
 This command compiles the real library in the folder `target`, and tests it on your computer. Read [aac/README.md](../../../aac/README.md) first:
 
@@ -36,11 +36,24 @@ This command compiles the real library in the folder `target`, and tests it on y
 cargo xtask test-aac
 ```
 
-Do it after each change in `aac`, because GitHub does not compile that folder. To decode a file with ADTS or LOAS headers, and to see its data and levels, use the test program:
+To test a library that is already compiled, give its path: `cargo xtask test-aac <library>`.
+
+The tests use a tone that we calculated, in AAC-LC, HE-AAC, HE-AAC v2 and xHE-AAC. We made these streams with the encoders of the same Fraunhofer source. Do not add recordings of stations to the repository.
+
+To decode a file with ADTS or LOAS headers, and to see its data and levels, use the test program:
 
 ```
 cargo run --release -p overseer-aac-sys --example aac-test -- <library> <file>
 ```
+
+## The checks on GitHub
+
+The job "AAC library" compiles the real library with `aac/build.sh` and `aac/build.cmd`, on the same systems as the other tests. It then does the tests above. It operates for a proposed change that can have an effect on the library, after each merge, and for each release.
+
+The compiled library must disappear with the computer of the job. These two checks make sure of that:
+
+- `cargo xtask workflows` refuses a job that has the real library and uses an action that can store files. Only the checkout action is permitted there.
+- The job "Code check and tests", which writes the cache, stops with an error if it finds a compiled decoder in the folders of the cache.
 
 ## Change the version of the decoder
 
