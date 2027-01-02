@@ -4,3 +4,4 @@
 
 pub mod mp3;
 pub mod receiver;
+pub mod stream;

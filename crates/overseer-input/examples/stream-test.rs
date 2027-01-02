@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Reads an Icecast or Shoutcast station, and shows its data, its faults and its
+//! loudness:
+//!
+//! `cargo run --release -p overseer-input --example stream-test -- <address> [options]`
+//!
+//! - `--time <seconds>`: the duration, usually 60 s.
+//! - `--aac <file>`: the AAC library, which each user compiles.
+//! - `--proxy <address>`: an HTTP proxy.
+
+use std::error::Error;
+use std::path::{Path, absolute};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use overseer_aac_sys::{Library, Position};
+use overseer_audio::{Channel, Meter};
+use overseer_input::stream::{
+    Audio, Connection, Decoder, Delivery, Event, Item, Output, Reader, Settings, Wait,
+};
+use overseer_net::Address;
+
+/// The option for the separate process that tests a library.
+const TRIAL: &str = "--aac-trial";
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let mut address: Option<Address> = None;
+    let mut time = Duration::from_secs(60);
+    let mut library = None;
+    let mut settings = Settings::default();
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        let mut value = || args.next().ok_or(format!("{arg} needs a value"));
+        match arg.as_str() {
+            TRIAL => return Ok(Library::open(Path::new(&value()?))?.self_test()?),
+            "--time" => time = Duration::from_secs(value()?.parse()?),
+            "--aac" => library = Some(open_library(&absolute(value()?)?)?),
+            "--proxy" => settings.network.proxy = Some(value()?.parse()?),
+            _ => address = Some(arg.parse()?),
+        }
+    }
+    let address = address.ok_or("Give the address of a station")?;
+    let reader = Reader::open(address, settings)?;
+    let mut station = Station::new(Decoder::new(library));
+    let start = Instant::now();
+    let result = loop {
+        let Some(left) = time.checked_sub(start.elapsed()) else {
+            break Ok(());
+        };
+        match reader.next(left) {
+            Ok(item) => {
+                let seconds = item.at.saturating_duration_since(start).as_secs_f64();
+                if let Err(fault) = station.add(item, seconds) {
+                    break Err(fault);
+                }
+            }
+            Err(Wait::Late | Wait::End) => break Ok(()),
+        }
+    };
+    station.finish();
+    result
+}
+
+/// Opens the AAC library. A damaged file can stop the process, so a different
+/// process tests it first.
+fn open_library(path: &Path) -> Result<Library, Box<dyn Error>> {
+    let mut trial = Command::new(std::env::current_exe()?)
+        .arg(TRIAL)
+        .arg(path)
+        .stdin(Stdio::null())
+        .spawn()?;
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = trial.try_wait()? {
+            break status;
+        }
+        if start.elapsed() > Duration::from_secs(10) {
+            trial.kill()?;
+            break trial.wait()?;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    if !status.success() {
+        return Err("the AAC library did not pass its test".into());
+    }
+    let library = Library::open(path)?;
+    println!("AAC library: {}", library.description());
+    Ok(library)
+}
+
+/// The measurement of audio with one format.
+struct Section {
+    sample_rate: u32,
+    codec: &'static str,
+    meter: Meter,
+    /// The samples of each channel.
+    channels: Vec<Vec<f64>>,
+}
+
+impl Section {
+    fn new(audio: &Audio<'_>) -> Result<Self, overseer_audio::Error> {
+        let positions: Vec<_> = (0..audio.channels)
+            .map(|channel| match audio.position(channel) {
+                Position::Side | Position::Back => Channel::Surround,
+                Position::LowFrequency => Channel::LowFrequency,
+                Position::Front | Position::Other => Channel::Front,
+            })
+            .collect();
+        Ok(Self {
+            sample_rate: audio.sample_rate,
+            codec: audio.codec,
+            meter: Meter::new(audio.sample_rate, &positions)?,
+            channels: vec![Vec::new(); audio.channels],
+        })
+    }
+
+    fn agrees_with(&self, audio: &Audio<'_>) -> bool {
+        (self.sample_rate, self.codec, self.channels.len())
+            == (audio.sample_rate, audio.codec, audio.channels)
+    }
+
+    /// Measures the samples. Gives the last loudness.
+    fn measure(&mut self, samples: &[f32]) -> Option<(Option<f64>, Option<f64>)> {
+        let count = self.channels.len();
+        for (number, channel) in self.channels.iter_mut().enumerate() {
+            channel.clear();
+            let samples = samples.iter().skip(number).step_by(count);
+            channel.extend(samples.map(|sample| f64::from(*sample)));
+        }
+        let channels: Vec<_> = self.channels.iter().map(Vec::as_slice).collect();
+        let mut last = None;
+        self.meter.process(&channels, |step| {
+            last = Some((step.momentary, step.short_term));
+        });
+        last
+    }
+
+    fn show(mut self) {
+        self.meter.restart();
+        let summary = self.meter.summary();
+        println!(
+            "Measured: {}, {} Hz, {} channels, {:.1} s",
+            self.codec,
+            self.sample_rate,
+            self.channels.len(),
+            summary.samples as f64 / f64::from(self.sample_rate)
+        );
+        show("Integrated loudness", summary.integrated, "LUFS");
+        show("Loudness range", summary.loudness_range, "LU");
+        show("Largest momentary", summary.largest_momentary, "LUFS");
+        show("Largest short-term", summary.largest_short_term, "LUFS");
+        for (number, channel) in summary.channels.iter().enumerate() {
+            let name = format!("True peak, channel {}", number + 1);
+            show(&name, Some(channel.true_peak_db), "dBTP");
+        }
+    }
+}
+
+fn show(name: &str, value: Option<f64>, unit: &str) {
+    match value {
+        Some(value) => println!("  {name:<21} {value:>7.2} {unit}"),
+        None => println!("  {name:<21} no result"),
+    }
+}
+
+/// All that the program knows about the station.
+struct Station {
+    decoder: Decoder,
+    declared: Option<String>,
+    section: Option<Section>,
+    delivery: Delivery,
+    bytes: u64,
+    /// The seconds of audio that were not measured, because they come after an
+    /// interruption.
+    not_measured: f64,
+    interrupted: bool,
+    title: Option<String>,
+    /// The time of the next line with the loudness.
+    next_line: f64,
+}
+
+impl Station {
+    fn new(decoder: Decoder) -> Self {
+        Self {
+            decoder,
+            declared: None,
+            section: None,
+            delivery: Delivery::default(),
+            bytes: 0,
+            not_measured: 0.0,
+            interrupted: false,
+            title: None,
+            next_line: 0.0,
+        }
+    }
+
+    fn add(&mut self, item: Item, time: f64) -> Result<(), Box<dyn Error>> {
+        match item.event {
+            Event::Connected(connection) => {
+                show_connection(&connection, time);
+                self.decoder.connected(connection.declared.as_deref());
+                self.declared = connection.declared;
+            }
+            Event::Data(data) => self.decode(&data, item.at, time)?,
+            Event::Title(title) => {
+                // An empty block repeats the last title.
+                if !title.text.is_empty() && title.title != self.title {
+                    let text = title.title.as_deref().unwrap_or(&title.text);
+                    println!("{time:8.2}  Title: {text}");
+                    self.title = title.title;
+                }
+            }
+            Event::UnknownBlock => println!("{time:8.2}  WARNING  Incorrect title data"),
+            Event::Failed(fault, delay) => {
+                println!("{time:8.2}  WARNING  {fault}. Next attempt in {delay:?}");
+            }
+            Event::Lost(fault, delay) => {
+                println!("{time:8.2}  WARNING  {fault}. Next attempt in {delay:?}");
+                self.delivery.add(item.at, 0.0);
+                self.end_connection();
+            }
+            Event::Waited(waited) => {
+                println!("{time:8.2}  WARNING  This program was too slow for {waited:?}");
+            }
+            Event::Stopped(fault) => return Err(fault.to_string().into()),
+        }
+        Ok(())
+    }
+
+    fn decode(&mut self, data: &[u8], at: Instant, time: f64) -> Result<(), Box<dyn Error>> {
+        let mut seconds = 0.0;
+        let mut loudness = None;
+        let mut result = Ok(());
+        let Self {
+            decoder,
+            declared,
+            section,
+            not_measured,
+            interrupted,
+            ..
+        } = self;
+        decoder.decode(data, |output| match output {
+            Output::Format(format) => {
+                println!("{time:8.2}  Format: {format}");
+                if let (Some(declared), Some(false)) =
+                    (&declared, format.agrees_with(declared.as_deref()))
+                {
+                    println!("{time:8.2}  WARNING  The server declares {declared}");
+                }
+            }
+            Output::NotDecoded(reason) => println!("{time:8.2}  Not measured: {reason}"),
+            Output::Audio(audio) => {
+                seconds += audio.seconds();
+                if let Some(reason) = audio.interruption {
+                    if !*interrupted {
+                        println!("{time:8.2}  Interruption: {reason:?}");
+                        if let Some(section) = section {
+                            section.meter.restart();
+                        }
+                    }
+                    *interrupted = true;
+                    *not_measured += audio.seconds();
+                    return;
+                }
+                *interrupted = false;
+                if !section
+                    .as_ref()
+                    .is_some_and(|section| section.agrees_with(&audio))
+                {
+                    if let Some(section) = section.take() {
+                        section.show();
+                    }
+                    match Section::new(&audio) {
+                        Ok(new) => *section = Some(new),
+                        Err(error) => result = Err(error),
+                    }
+                }
+                if let Some(section) = section {
+                    loudness = section.measure(audio.samples).or(loudness);
+                }
+            }
+        });
+        result?;
+        self.bytes += data.len() as u64;
+        self.delivery.add(at, seconds);
+        if let Some((Some(momentary), Some(short_term))) = loudness
+            && time >= self.next_line
+        {
+            println!("{time:8.2}  Momentary {momentary:.1} LUFS, short-term {short_term:.1} LUFS");
+            self.next_line = time + 10.0;
+        }
+        Ok(())
+    }
+
+    /// Shows the speed of the server, and prepares the next connection.
+    fn end_connection(&mut self) {
+        let delivery = std::mem::take(&mut self.delivery);
+        let bytes = std::mem::take(&mut self.bytes);
+        if delivery.audio() > 0.0 {
+            println!(
+                "Connection: {:.1} s of audio in {:.1} s, {:.1} kbit/s. Longest time without \
+                 data {:.2} s. A player must wait {:.2} s before it starts",
+                delivery.audio(),
+                delivery.time().as_secs_f64(),
+                bytes as f64 * 0.008 / delivery.audio(),
+                delivery.longest_gap().as_secs_f64(),
+                delivery.necessary_wait()
+            );
+        }
+    }
+
+    fn finish(mut self) {
+        self.end_connection();
+        if self.not_measured > 0.0 {
+            println!(
+                "Not measured after interruptions: {:.2} s",
+                self.not_measured
+            );
+        }
+        match self.section {
+            Some(section) => section.show(),
+            None => println!("Audio: not measured"),
+        }
+    }
+}
+
+fn show_connection(connection: &Connection, time: f64) {
+    for address in &connection.before {
+        println!("{time:8.2}  Step: {address}");
+    }
+    println!("{time:8.2}  Connected: {}", connection.address);
+    let times = connection.times;
+    println!(
+        "          {}, name {:.0?}, connection {:.0?}, encryption {}, answer {:.0?}",
+        connection.peer,
+        times.name,
+        times.connect,
+        times
+            .encryption
+            .map_or("none".to_owned(), |time| format!("{time:.0?}")),
+        times.answer
+    );
+    if let Some(time) = connection.without_data {
+        println!("          {:.1} s without data", time.as_secs_f64());
+    }
+    let station = &connection.station;
+    for (name, value) in [
+        ("Type", &connection.declared),
+        ("Name", &station.name),
+        ("Description", &station.description),
+        ("Genre", &station.genre),
+        ("Page", &station.url),
+        ("Bit rate", &station.bit_rate),
+        ("Audio", &station.audio),
+        ("Server", &station.server),
+    ] {
+        if let Some(value) = value {
+            println!("          {name}: {value}");
+        }
+    }
+}

@@ -59,7 +59,8 @@ You can also do one check at a time:
 | `crates/overseer-audio` | Loudness, true peak, levels, stereo and spectrum. Refer to [Audio measurements](audio-measurements.md), [Speech clarity](speech-clarity.md) and [Punch](punch.md) |
 | `crates/overseer-fm` | MPX, pilot, stereo and RDS. Refer to [FM tuner](fm-tuner.md), [FM modulation](fm-modulation.md), [RDS receiver](rds.md), [Secondary channels](secondary-channels.md) and [Multipath reception](multipath.md) |
 | `crates/overseer-rules` | The limits, and the comparison of the measurements with them. Refer to [FM limits](fm-limits.md) |
-| `crates/overseer-input` | Streams, files and receivers. Refer to [MP3 decoder](mp3.md) |
+| `crates/overseer-input` | Streams, files and receivers. Refer to [Internet streams](streams.md) and [MP3 decoder](mp3.md) |
+| `crates/overseer-net` | Network connections. Refer to [Internet streams](streams.md) |
 | `crates/overseer-sound` | Sound cards. Refer to [Sound cards](sound-cards.md) |
 | `crates/overseer-report` | JSON and PDF reports |
 | `crates/overseer-server` | Web page and alarms |
@@ -79,6 +80,7 @@ You can also do one check at a time:
 - The program uses the measurements. The measurements must not use the program, the server or the web page.
 - Only `overseer-cpu` and the crates with a name that ends in `-sys` can contain unsafe code. The compiler refuses it in all the other crates.
 - In `overseer-cpu`, unsafe code is only for the selection of the processor instructions. Each use must have `#[expect(unsafe_code)]` and a `SAFETY` comment. The measurements must not be in this crate.
+- Only `overseer-net` and `overseer-server` can contain async code. The measurements never wait for the network.
 - The program must compile without the `restricted` folder.
 - Each source file starts with the line `// SPDX-License-Identifier: AGPL-3.0-only`.
 

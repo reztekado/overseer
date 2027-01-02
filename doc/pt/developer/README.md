@@ -1,4 +1,4 @@
-<!-- en: 2a9a1eed382f935e -->
+<!-- en: d6c04ad3274c6083 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -60,7 +60,8 @@ Você também pode fazer uma verificação de cada vez:
 | `crates/overseer-audio` | Loudness, true peak, níveis, estéreo e espectro. Consulte [Medições de áudio](audio-measurements.md), [Clareza da fala](speech-clarity.md) e [Punch](punch.md) |
 | `crates/overseer-fm` | MPX, piloto, estéreo e RDS. Consulte [Sintonizador FM](fm-tuner.md), [Modulação FM](fm-modulation.md), [Receptor de RDS](rds.md), [Canais secundários](secondary-channels.md) e [Recepção por vários caminhos](multipath.md) |
 | `crates/overseer-rules` | Os limites, e a comparação das medições com eles. Consulte [Limites de FM](fm-limits.md) |
-| `crates/overseer-input` | Streams, arquivos e receptores. Consulte [Decodificador MP3](mp3.md) |
+| `crates/overseer-input` | Streams, arquivos e receptores. Consulte [Streams da internet](streams.md) e [Decodificador MP3](mp3.md) |
+| `crates/overseer-net` | Conexões de rede. Consulte [Streams da internet](streams.md) |
 | `crates/overseer-sound` | Placas de som. Consulte [Placas de som](sound-cards.md) |
 | `crates/overseer-report` | Relatórios em JSON e PDF |
 | `crates/overseer-server` | Página web e alarmes |
@@ -80,6 +81,7 @@ Você também pode fazer uma verificação de cada vez:
 - O programa usa as medições. As medições não podem usar o programa, o servidor ou a página web.
 - Somente o `overseer-cpu` e os crates com nome terminado em `-sys` podem conter código `unsafe`. O compilador recusa esse código em todos os outros crates.
 - No `overseer-cpu`, o código `unsafe` serve somente para selecionar as instruções do processador. Cada uso deve ter `#[expect(unsafe_code)]` e um comentário `SAFETY`. As medições não podem estar nesse crate.
+- Somente o `overseer-net` e o `overseer-server` podem conter código async. As medições nunca esperam pela rede.
 - O programa deve compilar sem a pasta `restricted`.
 - Cada arquivo de código começa com a linha `// SPDX-License-Identifier: AGPL-3.0-only`.
 

@@ -34,21 +34,24 @@ pub fn test(root: &Path) -> Result {
 pub fn test_library(root: &Path, library: &Path) -> Result {
     // The test operates in a different folder, so the path must be absolute.
     let library = absolute(library).map_err(|error| error.to_string())?;
-    let test = [
-        "test",
-        "--package",
-        "overseer-aac-sys",
-        "--test",
-        "real",
-        "--release",
-        "--locked",
-        "--",
-        "--ignored",
-    ];
-    run_command(
-        cargo_command(root, &test).env("OVERSEER_AAC_LIBRARY", library),
-        &test,
-    )
+    for package in ["overseer-aac-sys", "overseer-input"] {
+        let test = [
+            "test",
+            "--package",
+            package,
+            "--test",
+            "real",
+            "--release",
+            "--locked",
+            "--",
+            "--ignored",
+        ];
+        run_command(
+            cargo_command(root, &test).env("OVERSEER_AAC_LIBRARY", &library),
+            &test,
+        )?;
+    }
+    Ok(())
 }
 
 /// Makes sure that a job with the real library uses no action that can store

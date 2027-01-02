@@ -15,7 +15,9 @@ mod info;
 pub use header::{Emphasis, Mode, Version};
 pub use info::Info;
 
-use header::{HEADER, Header, MAX_FRAME, Side};
+pub(crate) use header::Header;
+use header::{HEADER, MAX_FRAME, Side};
+pub(crate) use info::{TAG_START, tag_size};
 
 /// The delay of each decoder that obeys the standard, in samples. The delay of
 /// the encoder is not a part of it. Refer to [`Info::delay`].
@@ -29,7 +31,7 @@ const SETTLING: usize = 576 + 480;
 const BUFFER: usize = 4 * MAX_FRAME;
 
 /// Larger tags are not usual. It is more probable that it is not a tag.
-const MAX_TAG: usize = 1 << 24;
+pub(crate) const MAX_TAG: usize = 1 << 24;
 
 /// A peak above this limit (24 dB above full scale) comes from damaged data. One
 /// of the ISO test streams has a peak of 7.9.
