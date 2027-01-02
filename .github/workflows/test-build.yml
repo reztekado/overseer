@@ -228,7 +228,6 @@ jobs:
   publish:
     name: Publish the files
     needs: start
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -264,8 +263,12 @@ jobs:
 
           The AAC library has a different licence, and that licence gives no patent licence. Read \`AAC-NOTICE.txt\` in its zip file before you use it.
           END
-          if gh release view test > /dev/null 2>&1; then
-            gh release delete test --cleanup-tag --yes
+          if gh release view trial > /dev/null 2>&1; then
+            gh release delete trial --cleanup-tag --yes
           fi
-          gh release create test --target "$GITHUB_SHA" --prerelease --latest=false \
+          gh release create trial --draft --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "Test build" --notes-file ../notes.md -- *.zip SHA256SUMS.txt
+          gh release view trial
+          # The second time, the old one must disappear.
+          gh release delete trial --yes
+          gh api "repos/$GH_REPO/releases" --jq length
