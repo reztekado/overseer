@@ -15,6 +15,9 @@ publish = false
 # approve each crate from other persons before you add it. Refer to deny.toml.
 [workspace.dependencies]
 cc = "=1.16.0"
+http-body-util = "=0.1.5"
+hyper = "=1.13.1"
+hyper-util = "=0.1.23"
 # Without the default functions, it does not use the log crate itself.
 jack = { version = "=0.14.0", default-features = false, features = ["dynamic_loading"] }
 libloading = "=0.9.1"
@@ -22,6 +25,11 @@ overseer-alsa-sys = { path = "crates/overseer-alsa-sys" }
 overseer-asio-sys = { path = "crates/overseer-asio-sys" }
 overseer-jack-sys = { path = "crates/overseer-jack-sys" }
 overseer-pipewire-sys = { path = "crates/overseer-pipewire-sys" }
+# Only for the tests of the network: it makes a certificate.
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+rustls-platform-verifier = "=0.7.1"
+tokio = "=1.55.1"
+tokio-rustls = { version = "=0.26.6", default-features = false }
 wasapi = "=0.29.0"
 # Only to start the Windows functions that WASAPI needs. It has the version of
 # the crate wasapi.

@@ -3,6 +3,15 @@
 
 [graph]
 all-features = true
+# The target systems. Some network crates have more crates for other systems.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+]
+# cargo-deny finds schannel, because rustls-native-certs is for Linux and has a
+# Windows part. No target system compiles the two together.
+exclude = ["schannel"]
 
 [advisories]
 yanked = "deny"
@@ -14,7 +23,11 @@ allow = [
     "AGPL-3.0-only",
     # Most of the crates from other persons
     "MIT",
-    # libloading: opens the libraries of JACK, ALSA and AAC
+    # Some crates of the network
+    "Apache-2.0",
+    "BSD-3-Clause",
+    # libloading: opens the libraries of JACK, ALSA and AAC.
+    # rustls-webpki and untrusted: examine the certificates of web servers
     "ISC",
     # unicode-ident: a build tool with data of the Unicode standard
     "Unicode-3.0",
@@ -34,7 +47,7 @@ wildcards = "deny"
 # windows-link comes only from libloading.
 skip = [
     { crate = "syn@2", reason = "windows-implement and windows-interface need it" },
-    { crate = "windows-link@0.2", reason = "libloading needs it" },
+    { crate = "windows-link@0.2", reason = "libloading and the network need it" },
 ]
 allow-wildcard-paths = true
 # The complete list of permitted crates. A crate that is not in this list
@@ -54,6 +67,7 @@ allow = [
     "overseer-fm",
     "overseer-input",
     "overseer-jack-sys",
+    "overseer-net",
     "overseer-pipewire-sys",
     "overseer-report",
     "overseer-rules",
@@ -63,27 +77,68 @@ allow = [
     "rtlsdr-sys",
     "xtask",
     # Approved crates from other persons
+    "atomic-waker",
     "autocfg",
+    "aws-lc-rs",
+    "aws-lc-sys",
+    "base64",
     "bitflags",
+    "bytes",
     "cc",
     "cfg-if",
+    "cmake",
+    "deranged",
+    "dunce",
     "find-msvc-tools",
+    "futures-core",
+    "getrandom",
+    "http",
+    "http-body",
+    "http-body-util",
+    "httparse",
+    "hyper",
+    "hyper-util",
+    "itoa",
     "jack",
     "jack-sys",
+    "jobserver",
     "libc",
     "libloading",
     "log",
+    "mio",
+    "num-conv",
     "num-integer",
     "num-traits",
+    "once_cell",
+    "openssl-probe",
+    "pem",
+    "pin-project-lite",
     "pkg-config",
     "pollster",
+    "powerfmt",
     "proc-macro2",
     "quote",
+    "rcgen",
+    "rustls",
+    "rustls-native-certs",
+    "rustls-pki-types",
+    "rustls-platform-verifier",
+    "rustls-webpki",
     "shlex",
+    "smallvec",
+    "socket2",
+    "subtle",
     "syn",
     "thiserror",
     "thiserror-impl",
+    "time",
+    "time-core",
+    "tokio",
+    "tokio-rustls",
+    "try-lock",
     "unicode-ident",
+    "untrusted",
+    "want",
     "wasapi",
     "windows-core",
     "windows-implement",
@@ -91,6 +146,9 @@ allow = [
     "windows-link",
     "windows-result",
     "windows-strings",
+    "windows-sys",
+    "yasna",
+    "zeroize",
 ]
 
 [sources]

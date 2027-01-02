@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Internet radio from Icecast, Shoutcast and similar servers.
+//!
+//! [`Reader`] has a thread of its own. It makes the connection, makes a new one
+//! after a fault, and gives [`Event`]s: the audio data without the song titles,
+//! the titles, and each fault. [`Decoder`] finds the format of the data and
+//! gives the samples. [`Delivery`] shows if the server is fast enough.
+//!
+//! Two rules keep the measurements accurate:
+//!
+//! - **No hidden loss.** Each interruption is an event, and the first samples
+//!   after it have an [`Interruption`]. Do not measure these samples.
+//! - **The data decides.** The format comes from the data, and not from the type
+//!   that the server declares.
+
+mod decoder;
+mod delivery;
+mod format;
+mod frames;
+mod playlist;
+mod reader;
+mod titles;
+
+pub use crate::mp3::Interruption;
+pub use decoder::{Audio, Decoder, NotDecoded, Output};
+pub use delivery::Delivery;
+pub use format::Format;
+pub use reader::{Connection, Event, Fault, Item, Reader, Settings, Station, Wait};
+pub use titles::Title;

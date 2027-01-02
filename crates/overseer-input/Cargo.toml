@@ -14,9 +14,12 @@ simulated = ["rtlsdr-sys/simulated"]
 
 [dependencies]
 mpg123-sys = { path = "../mpg123-sys" }
+overseer-aac-sys = { path = "../overseer-aac-sys" }
+overseer-net = { path = "../overseer-net" }
 rtlsdr-sys = { path = "../rtlsdr-sys" }
 
 [dev-dependencies]
+overseer-audio = { path = "../overseer-audio" }
 overseer-dsp = { path = "../overseer-dsp" }
 overseer-sim = { path = "../overseer-sim" }
 

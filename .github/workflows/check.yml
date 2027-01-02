@@ -118,7 +118,7 @@ jobs:
             echo "${files:-none}"
             [ -n "$files" ] || code=false
             grep --quiet --extended-regexp \
-              '^(aac/|crates/overseer-aac-sys/|xtask/src/aac\.rs|rust-toolchain\.toml|\.github/)' \
+              '^(aac/|crates/overseer-aac-sys/|crates/overseer-input/(src/stream/decoder|tests/real)\.rs|xtask/src/aac\.rs|rust-toolchain\.toml|\.github/)' \
               <<< "$files" || aac=false
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
