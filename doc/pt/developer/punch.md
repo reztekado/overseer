@@ -1,4 +1,4 @@
-<!-- en: 3773354c722f227e -->
+<!-- en: 246aa12beeab6043 -->
 # Punch
 
 O `PunchMeter`, no crate `overseer-audio`, mede com que força o ouvinte sente as batidas da música. É uma estimativa experimental. Não é uma norma, por isso não há resultado de aprovação ou reprovação.
@@ -31,6 +31,8 @@ O medidor faz estas etapas:
 | `p95m` | `p95` em porcentagem de `mean`. Um valor menor é mais punch. O programa dos autores mostra este valor com um sinal de menos |
 | `mean` | A média das notas em dB. Ela mostra principalmente quantas notas contêm o início de um som |
 
+Música sem batidas não tem punch. Por isso, um `p95` de -100 dB é o resultado correto para ela. Esse valor ocorre se menos de aproximadamente 5 % das notas contêm o início de um som.
+
 ## Uso
 
 1. Crie um `PunchMeter` com a taxa de amostragem. Todas as taxas usuais de 8 kHz a 384 kHz são possíveis.
@@ -44,7 +46,7 @@ O exemplo `measure-wav` também mostra o punch de um arquivo WAV. Consulte [Medi
 
 ## Limites conhecidos
 
-- **O valor pode cair de repente para -100 dB.** Isso ocorre se menos de aproximadamente 5 % das notas contêm o início de um som, por exemplo em música sem batidas claras. Com uma batida de teste a cada 2 s, o `p95` variou entre -18 dB e -100 dB. Com 40 batidas por minuto ou mais, isso não ocorreu.
+- **Batidas muito lentas podem parecer ausência de batidas.** Com uma batida de teste a cada 2 s, o `p95` variou entre -18 dB e -100 dB. Com 40 batidas por minuto ou mais, isso não ocorreu.
 - **A banda mais grave é forte demais.** O programa dos autores usa valores de filtro com somente quatro casas decimais. Isso aumenta o nível na banda mais grave em até 13 dB. O medidor faz o mesmo, porque as notas devem concordar.
 - **Os últimos 10 ms de cada quadro não têm efeito no peso para um início rápido.** O Desvio75 também faz isso. Não se sabe se o programa dos autores faz o mesmo.
 - **Depois de uma mudança do loudness,** as notas não são corretas por até 10 s.

@@ -30,6 +30,8 @@ The meter does these steps:
 | `p95m` | `p95` in percent of `mean`. A lower value is more punch. The program of the authors shows this value with a minus sign |
 | `mean` | The mean of the scores in dB. It shows mostly how many scores contain the start of a sound |
 
+Music without beats has no punch, so a `p95` of -100 dB is the correct result for it. This value occurs if less than approximately 5 % of the scores contain the start of a sound.
+
 ## Use
 
 1. Make a `PunchMeter` with the sample rate. All the usual rates from 8 kHz to 384 kHz are possible.
@@ -43,7 +45,7 @@ The example `measure-wav` also shows the punch of a WAV file. Refer to [Audio me
 
 ## Known limits
 
-- **The value can fall suddenly to -100 dB.** This occurs if less than approximately 5 % of the scores contain the start of a sound, for example in music without clear beats. With one test beat each 2 s, `p95` changed between -18 dB and -100 dB. With 40 beats or more in each minute, this did not occur.
+- **Very slow beats can look like no beats.** With one test beat each 2 s, `p95` changed between -18 dB and -100 dB. With 40 beats or more in each minute, this did not occur.
 - **The lowest band is too strong.** The program of the authors uses filter values with only four decimals. This increases the level in the lowest band by up to 13 dB. The meter does the same, because the scores must agree.
 - **The last 10 ms of each frame have no effect on the weight for a fast start.** Desvio75 does this too. It is not known if the program of the authors does the same.
 - **After a change of the loudness,** the scores are not correct for up to 10 s.
