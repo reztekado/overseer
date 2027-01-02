@@ -9,6 +9,8 @@
 //! - `--aac <file>`: the AAC library, which each user compiles.
 //! - `--proxy <address>`: an HTTP proxy.
 //! - `--bit-rate <bit/s>`: the largest bit rate of an HLS variant.
+//! - `--versions`: shows the audio versions of an HLS station, and stops.
+//! - `--version <number>`: reads this audio version, and not the automatic one.
 //! - `--segments`: shows each HLS segment.
 
 use std::error::Error;
@@ -20,9 +22,9 @@ use overseer_aac_sys::{Library, Position};
 use overseer_audio::{Channel, Meter};
 use overseer_input::stream::{
     Audio, Connection, Decoder, Delivery, Event, Fault, Item, Output, Reader, Segment, Settings,
-    Title, Wait,
+    Title, Variant, Wait, variants,
 };
-use overseer_net::Address;
+use overseer_net::{Address, Stop};
 
 /// The option for the separate process that tests a library.
 const TRIAL: &str = "--aac-trial";
@@ -33,6 +35,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut library = None;
     let mut settings = Settings::default();
     let mut segments = false;
+    let mut show_versions = false;
+    let mut version: Option<usize> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("{arg} needs a value"));
@@ -41,12 +45,29 @@ fn main() -> Result<(), Box<dyn Error>> {
             "--time" => time = Duration::from_secs(value()?.parse()?),
             "--aac" => library = Some(open_library(&absolute(value()?)?)?),
             "--bit-rate" => settings.largest_bit_rate = Some(value()?.parse()?),
+            "--versions" => show_versions = true,
+            "--version" => version = Some(value()?.parse()?),
             "--segments" => segments = true,
             "--proxy" => settings.network.proxy = Some(value()?.parse()?),
             _ => address = Some(arg.parse()?),
         }
     }
     let address = address.ok_or("Give the address of a station")?;
+    if show_versions || version.is_some() {
+        let mut list = variants(&address, settings.network.clone(), Stop::default())?;
+        if show_versions {
+            if list.is_empty() {
+                println!("The station has only one version");
+            }
+            for (number, variant) in list.iter().enumerate() {
+                println!("{:>3}  {}", number + 1, describe(variant));
+            }
+            return Ok(());
+        }
+        let index = version.and_then(|number| number.checked_sub(1));
+        let index = index.filter(|index| *index < list.len());
+        settings.variant = Some(list.swap_remove(index.ok_or("There is no such version")?));
+    }
     let reader = Reader::open(address, settings)?;
     let mut station = Station::new(Decoder::new(library));
     station.show_segments = segments;
@@ -400,6 +421,25 @@ impl Station {
     }
 }
 
+/// One line with all that the station declares about an audio version.
+fn describe(variant: &Variant) -> String {
+    let mut text = format!("{} bit/s", variant.bit_rate);
+    for (name, value) in [
+        ("", &variant.codecs),
+        ("audio ", &variant.audio_name),
+        ("language ", &variant.language),
+        ("channels ", &variant.channels),
+    ] {
+        if let Some(value) = value {
+            text += &format!(", {name}{value}");
+        }
+    }
+    if variant.video {
+        text += ", with video";
+    }
+    text
+}
+
 fn show_connection(connection: &Connection, time: f64) {
     for address in &connection.before {
         println!("{time:8.2}  Step: {address}");
@@ -422,15 +462,14 @@ fn show_connection(connection: &Connection, time: f64) {
     if let Some(hls) = &connection.hls {
         for (number, variant) in hls.variants.iter().enumerate() {
             println!(
-                "          {} {} bit/s, {}{}",
+                "          {} {}. {}",
                 if hls.selected == Some(number) {
                     "Selected:"
                 } else {
                     "Variant: "
                 },
-                variant.bit_rate,
-                variant.codecs.as_deref().unwrap_or("no codecs"),
-                if variant.video { ", with video" } else { "" }
+                number + 1,
+                describe(variant)
             );
         }
         println!(

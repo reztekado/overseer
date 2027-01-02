@@ -59,6 +59,11 @@ pub struct Settings {
     /// the variant with the highest bit rate that is not above this value, in
     /// bit/s. `None` is the highest one.
     pub largest_bit_rate: Option<u64>,
+    /// The audio version of an HLS station that the user selected, from the
+    /// result of [`variants`] or from [`Connection::hls`]. Then
+    /// `largest_bit_rate` has no effect, and the reader never uses a different
+    /// version. A station without versions ignores this value.
+    pub variant: Option<Variant>,
 }
 
 impl Default for Settings {
@@ -67,7 +72,23 @@ impl Default for Settings {
             network: overseer_net::Settings::default(),
             first_limit: Some(Duration::from_secs(30)),
             largest_bit_rate: None,
+            variant: None,
         }
+    }
+}
+
+/// Asks an HLS station for its audio versions, so that the user can select one. The
+/// result is empty if the address gives only one stream. This function waits for
+/// the server, and `stop` ends it.
+pub fn variants(
+    address: &Address,
+    network: overseer_net::Settings,
+    stop: Stop,
+) -> Result<Vec<Variant>, Fault> {
+    let client = Client::new(network, stop).map_err(Fault::Network)?;
+    match find(&client, address, &Wanted::List)? {
+        Found::Stream(_) => Ok(Vec::new()),
+        Found::Variants(variants) => Ok(variants),
     }
 }
 
@@ -82,6 +103,8 @@ pub enum Fault {
     NotAudio(String),
     /// The playlist has no address, or too many steps.
     Playlist,
+    /// The HLS station does not have the audio version that the user selected.
+    NoVariant,
     /// The HLS stream is encrypted. overseer does not support this.
     Encrypted,
     /// The HLS station told that the stream has an end, and this is the end.
@@ -107,6 +130,9 @@ impl fmt::Display for Fault {
             Self::Closed => f.write_str("the server closed the connection"),
             Self::NotAudio(kind) => write!(f, "the address gives no audio, but {kind}"),
             Self::Playlist => f.write_str("the playlist has no correct address"),
+            Self::NoVariant => {
+                f.write_str("the HLS station does not have the selected audio version")
+            }
             Self::Encrypted => {
                 f.write_str("the HLS stream is encrypted, and overseer does not support this")
             }
@@ -240,7 +266,10 @@ impl Reader {
             client,
             address,
             first_limit: settings.first_limit,
-            largest_bit_rate: settings.largest_bit_rate,
+            wanted: match settings.variant {
+                Some(variant) => Wanted::Variant(variant),
+                None => Wanted::Best(settings.largest_bit_rate),
+            },
             queue: sender,
             last_data: None,
         };
@@ -280,11 +309,21 @@ impl Drop for Reader {
 /// The reason why the thread stops.
 pub struct End;
 
+/// The audio version of an HLS station that [`find`] opens.
+enum Wanted {
+    /// None: the list of the versions is the result.
+    List,
+    /// The highest bit rate that is not above this limit.
+    Best(Option<u64>),
+    /// The one that the user selected.
+    Variant(Variant),
+}
+
 struct Task {
     client: Client,
     address: Address,
     first_limit: Option<Duration>,
-    largest_bit_rate: Option<u64>,
+    wanted: Wanted,
     queue: SyncSender<Item>,
     /// The time of the last data, of all the connections.
     last_data: Option<Instant>,
@@ -328,7 +367,11 @@ impl Task {
                 let Self {
                     client, address, ..
                 } = self;
-                find(client, address, self.largest_bit_rate)
+                match find(client, address, &self.wanted) {
+                    Ok(Found::Stream(stream)) => Ok(*stream),
+                    Ok(Found::Variants(_)) => Err(Fault::Playlist),
+                    Err(fault) => Err(fault),
+                }
             };
             let delay = DELAYS[attempt.min(DELAYS.len() - 1)];
             attempt += 1;
@@ -435,12 +478,15 @@ fn copy(
     }
 }
 
+/// The result of [`find`].
+enum Found<'a> {
+    Stream(Box<Stream<'a>>),
+    /// Only for [`Wanted::List`].
+    Variants(Vec<Variant>),
+}
+
 /// Finds the stream. Reads the playlists, and tries each of their addresses.
-fn find<'a>(
-    client: &'a Client,
-    address: &Address,
-    largest_bit_rate: Option<u64>,
-) -> Result<Stream<'a>, Fault> {
+fn find<'a>(client: &'a Client, address: &Address, wanted: &Wanted) -> Result<Found<'a>, Fault> {
     /// An address that gets an attempt, and the playlists before it.
     struct Candidate {
         address: Address,
@@ -469,7 +515,7 @@ fn find<'a>(
         };
         let in_master = hls.is_some();
         match open(client, &address, before, hls) {
-            Ok(Opened::Stream(stream)) => return Ok(*stream),
+            Ok(Opened::Stream(stream)) => return Ok(Found::Stream(stream)),
             Ok(Opened::Playlist(addresses, before)) if depth < PLAYLIST_DEPTH => {
                 // The sequence of the playlist is from the best to the last.
                 for address in addresses.into_iter().rev() {
@@ -482,8 +528,18 @@ fn find<'a>(
                 }
             }
             Ok(Opened::Variants(variants, usable, before)) if !in_master => {
-                let wanted = largest_bit_rate;
-                for index in segments::select(&usable, wanted).into_iter().rev() {
+                let selected = match wanted {
+                    Wanted::List => return Ok(Found::Variants(variants)),
+                    Wanted::Best(limit) => segments::select(&usable, *limit),
+                    Wanted::Variant(variant) => {
+                        let found = segments::find_again(&variants, variant);
+                        if found.is_empty() {
+                            first_fault.get_or_insert(Fault::NoVariant);
+                        }
+                        found
+                    }
+                };
+                for index in selected.into_iter().take(REQUESTS).rev() {
                     candidates.push(Candidate {
                         address: variants[index].address.clone(),
                         before: before.clone(),
@@ -638,6 +694,9 @@ fn variant(base: &Address, entry: &hls::Entry) -> Option<Variant> {
         average_bit_rate: entry.average_bit_rate,
         codecs: entry.codecs.clone(),
         audio_name: entry.audio_name.clone(),
+        language: entry.language.clone(),
+        channels: entry.channels.clone(),
+        preferred: entry.preferred,
         video: entry.video,
     })
 }

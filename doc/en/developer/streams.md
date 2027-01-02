@@ -63,9 +63,18 @@ An HLS station has no stream without an end. It gives many short files, the segm
 
 ### Variants
 
-Many stations have variants with different bit rates. `Connection::hls` shows all of them, and the variant that overseer reads. overseer selects the highest bit rate that is not above `Settings::largest_bit_rate`, and it does not change the variant later. If there is a variant without video, or with separate audio, overseer does not load video. It uses AC-3 and E-AC-3 only if there is no other codec, because it cannot decode them.
+Many stations have variants with different bit rates. `Connection::hls` shows all of them, and the variant that overseer reads. Without a selection of the user, overseer uses the highest bit rate that is not above `Settings::largest_bit_rate`, and it does not change the variant later. If there is a variant without video, or with separate audio, overseer does not load video. It uses AC-3 and E-AC-3 only if there is no other codec, because it cannot decode them.
 
 If more than one variant has the same bit rate and the same codecs, they are usually the same audio on different servers. overseer tries them in their sequence.
+
+The user can select the variant:
+
+1. `variants` asks the station for its audio versions. Each one shows its bit rate and codecs, and also the name, the language and the number of channels if the station has separate audio. The list is empty if the address gives only one stream.
+2. The program puts the selected `Variant` in `Settings::variant` and opens a `Reader`.
+
+Then overseer never uses a different version. The addresses in a playlist can change, so after a new connection overseer looks for the same declared values, and then for the same address. If the station does not have this version any more, the fault is `NoVariant`, and overseer tries again. To change the version, open a new `Reader` and start a new measurement.
+
+A variant can have more than one separate audio, for example in two languages. All of them are in the list. Without a selection, overseer uses the one that the station prefers. If many variants with video use the same audio, the list shows it one time, with the lowest bit rate.
 
 ### Segments
 
@@ -156,15 +165,15 @@ An address with a user name is refused, and there is no function for passwords y
 
 ## Tests
 
-The tests use simulated servers on the same computer. They test lost connections, silence, playlists, old servers, redirects, incorrect pages, certificates, a proxy, and a program that is too slow. For HLS, they also test segments that are missing or interrupted, old playlists, parts of files, and a station that stops or starts again. `cargo xtask test-aac` also tests the streams with the real AAC library.
+The tests use simulated servers on the same computer. They test lost connections, silence, playlists, old servers, redirects, incorrect pages, certificates, a proxy, and a program that is too slow. For HLS, they also test segments that are missing or interrupted, old playlists, parts of files, the selection of a version, and a station that stops or starts again. `cargo xtask test-aac` also tests the streams with the real AAC library.
 
 To read a real station, use this command:
 
 ```
-cargo run --release -p overseer-input --example stream-test -- <address> [--time <seconds>] [--aac <library>] [--proxy <address>] [--bit-rate <bit/s>] [--segments]
+cargo run --release -p overseer-input --example stream-test -- <address> [--time <seconds>] [--aac <library>] [--proxy <address>] [--bit-rate <bit/s>] [--versions] [--version <number>] [--segments]
 ```
 
-It shows the connection, the titles, the faults and the loudness. Do not add recordings of real stations to the repository.
+`--versions` shows the audio versions of an HLS station, and `--version 2` reads the second one. The program shows the connection, the titles, the faults and the loudness. Do not add recordings of real stations to the repository.
 
 On 2027-01-02, we read 8 streams of 6 stations with this program, through a proxy: MP3 with 24, 44.1 and 48 kHz, AAC-LC, HE-AAC v2 and FLAC. For 34 s of one MP3 station, the integrated loudness and the true peak agree with FFmpeg to 0.1 dB. After the addition of FLAC and Opus, we read 9 streams of 7 stations: 3 with Opus, 5 with FLAC in Ogg, and 1 with FLAC without a container.
 

@@ -36,6 +36,6 @@ pub use crate::mp3::Interruption;
 pub use decoder::{Audio, Decoder, NotDecoded, Output, Position};
 pub use delivery::Delivery;
 pub use format::Format;
-pub use reader::{Connection, Event, Fault, Item, Reader, Settings, Station, Wait};
+pub use reader::{Connection, Event, Fault, Item, Reader, Settings, Station, Wait, variants};
 pub use segments::{Playlists, Problem, Segment, Variant};
 pub use titles::Title;

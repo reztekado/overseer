@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use overseer_input::stream::{
     Connection, Decoder, Event, Fault, Interruption, Output, Problem, Reader, Segment, Settings,
+    variants,
 };
-use overseer_net::Error;
+use overseer_net::{Address, Error, Stop};
 
 const AUDIO: &[u8] = include_bytes!("mp3/stereo-48k.mp3");
 
@@ -56,8 +57,22 @@ impl Server {
         }
     }
 
+    /// Replaces the answers for one path.
+    fn replace(&self, path: &str, list: &str) {
+        self.answers
+            .lock()
+            .unwrap()
+            .retain(|(known, _)| known != path);
+        self.lists(path, &[list.to_owned()]);
+    }
+
     /// Starts the server, and reads the station.
     fn open(&self, path: &str, settings: Settings) -> Reader {
+        Reader::open(self.start(path), settings).unwrap()
+    }
+
+    /// Starts the server, and gives the address of this path.
+    fn start(&self, path: &str) -> Address {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let server = self.clone();
@@ -75,7 +90,7 @@ impl Server {
             }
         });
         let address = format!("http://127.0.0.1:{port}{path}");
-        Reader::open(address.parse().unwrap(), settings).unwrap()
+        address.parse().unwrap()
     }
 }
 
@@ -213,6 +228,75 @@ fn reads_a_recording() {
     };
     let found = read(&server.open("/live", settings));
     assert_eq!(found.fault, Some(Fault::Network(Error::Status(404))));
+}
+
+/// The user selects a version that the reader does not select itself.
+#[test]
+fn reads_the_selected_version() {
+    let server = Server::default();
+    let master = |key: u32| {
+        format!(
+            "#EXTM3U\n\
+             #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"One\",DEFAULT=YES,URI=\"one?{key}\"\n\
+             #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Two\",LANGUAGE=\"pt\",URI=\"two?{key}\"\n\
+             #EXT-X-STREAM-INF:BANDWIDTH=128000,AUDIO=\"a\"\none?{key}\n\
+             #EXT-X-STREAM-INF:BANDWIDTH=64000\nlow?{key}\n"
+        )
+    };
+    // The addresses change with each request.
+    server.lists("/live", &[master(1), master(2), master(3), master(4)]);
+    for path in ["/two?2", "/low?3"] {
+        server.lists(path, &[list(0, 1, "#EXT-X-ENDLIST\n")]);
+    }
+    server.file("/0", AUDIO);
+    let address = server.start("/live");
+    let network = overseer_net::Settings::default();
+    let list = variants(&address, network, Stop::default()).unwrap();
+    let names: Vec<_> = list
+        .iter()
+        .map(|variant| (variant.audio_name.as_deref(), variant.bit_rate))
+        .collect();
+    let expected = [
+        (Some("One"), 128_000),
+        (Some("Two"), 128_000),
+        (None, 64_000),
+    ];
+    assert_eq!(names, expected);
+    assert_eq!(list[1].language.as_deref(), Some("pt"));
+
+    let open = |index: usize, bit_rate| {
+        let mut variant = list[index].clone();
+        variant.bit_rate = bit_rate;
+        let settings = Settings {
+            variant: Some(variant),
+            first_limit: Some(Duration::ZERO),
+            ..Settings::default()
+        };
+        read(&Reader::open(address.clone(), settings).unwrap())
+    };
+    for (index, path) in [(1, "/two?2"), (2, "/low?3")] {
+        let found = open(index, list[index].bit_rate);
+        assert_eq!(found.fault, Some(Fault::Ended));
+        let connection = found.connection.unwrap();
+        assert_eq!(
+            connection.address.to_string(),
+            address.join(path).unwrap().to_string()
+        );
+        assert_eq!(connection.hls.unwrap().selected, Some(index));
+    }
+
+    // The station does not have this version any more.
+    server.replace(
+        "/live",
+        &master(5).replace("two", "new").replace("Two", "New"),
+    );
+    assert_eq!(open(1, 128_000).fault, Some(Fault::NoVariant));
+
+    // An address without versions.
+    server.lists("/one", &[self::list(0, 1, "#EXT-X-ENDLIST\n")]);
+    let network = overseer_net::Settings::default();
+    let one = variants(&address.join("/one").unwrap(), network, Stop::default());
+    assert_eq!(one, Ok(Vec::new()));
 }
 
 #[test]

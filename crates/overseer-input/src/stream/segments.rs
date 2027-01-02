@@ -25,7 +25,8 @@ const TAG: usize = 4 << 20;
 /// stream without an end. This is 64 Mbit/s.
 const BYTES_PER_SECOND: f64 = 8e6;
 
-/// One version of an HLS station. Usually they have different bit rates.
+/// One audio version of an HLS station. Usually the versions have different bit
+/// rates, but they can also have different contents, for example languages.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Variant {
     /// The address of its playlist.
@@ -38,6 +39,13 @@ pub struct Variant {
     pub codecs: Option<String>,
     /// The name of the audio, if the station has separate audio.
     pub audio_name: Option<String>,
+    /// The language of the separate audio, for example `pt-BR`.
+    pub language: Option<String>,
+    /// The number of channels of the separate audio, for example `2`.
+    pub channels: Option<String>,
+    /// False if this is separate audio, and the station prefers other audio of
+    /// the same variant. Then the reader uses it only if the user selects it.
+    pub preferred: bool,
     /// The data also contains video.
     pub video: bool,
 }
@@ -45,7 +53,7 @@ pub struct Variant {
 /// What the playlists of an HLS station tell.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Playlists {
-    /// All the variants. It is empty if the address gives only one stream.
+    /// All the audio versions. It is empty if the address gives only one stream.
     pub variants: Vec<Variant>,
     /// The index of the variant that the reader uses.
     pub selected: Option<usize>,
@@ -147,9 +155,13 @@ pub fn select(entries: &[Entry], limit: Option<u64>) -> Vec<usize> {
             .any(|codec| codecs.contains(codec))
     };
     let class = |entry: &Entry| (cinema(entry), entry.video);
-    let best_class = entries.iter().map(class).min();
-    let usable = || {
+    let preferred = || {
         let entries = entries.iter().enumerate();
+        entries.filter(|(_, entry)| entry.preferred)
+    };
+    let best_class = preferred().map(|(_, entry)| class(entry)).min();
+    let usable = || {
+        let entries = preferred();
         entries.filter(|(_, entry)| Some(class(entry)) == best_class)
     };
     let permitted = usable()
@@ -164,6 +176,63 @@ pub fn select(entries: &[Entry], limit: Option<u64>) -> Vec<usize> {
         .filter(|(_, entry)| (entry.bit_rate, &entry.codecs) == (best.bit_rate, &best.codecs))
         .map(|(index, _)| index)
         .collect()
+}
+
+/// Finds the variant that the user selected, in a playlist that can be newer. The
+/// result has all the addresses to try, in their sequence.
+pub fn find_again(variants: &[Variant], wanted: &Variant) -> Vec<usize> {
+    fn path(variant: &Variant) -> &str {
+        let address = variant.address.path();
+        address.split('?').next().unwrap_or_default()
+    }
+    // The address can change, because it can contain a time or a key.
+    let same = |variant: &Variant| {
+        let Variant {
+            address: _,
+            bit_rate,
+            average_bit_rate: _,
+            codecs,
+            audio_name,
+            language,
+            channels,
+            preferred: _,
+            video,
+        } = variant;
+        (bit_rate, codecs, audio_name, language, channels, video)
+            == (
+                &wanted.bit_rate,
+                &wanted.codecs,
+                &wanted.audio_name,
+                &wanted.language,
+                &wanted.channels,
+                &wanted.video,
+            )
+    };
+    let all = |condition: &dyn Fn(&Variant) -> bool| -> Vec<usize> {
+        let variants = variants.iter().enumerate();
+        let found = variants.filter(|(_, variant)| condition(variant));
+        found.map(|(index, _)| index).collect()
+    };
+    let mut found = all(&same);
+    found.sort_by_key(|index| {
+        let variant = &variants[*index];
+        (
+            variant.address != wanted.address,
+            path(variant) != path(wanted),
+        )
+    });
+    if found.is_empty() {
+        // The station can declare a different bit rate for the same address.
+        found = all(&|variant| variant.address == wanted.address);
+    }
+    if found.is_empty() {
+        found = all(&|variant| path(variant) == path(wanted));
+        // All the versions can have the same path, and a different text after it.
+        if found.len() > 1 {
+            found.clear();
+        }
+    }
+    found
 }
 
 /// An open HLS stream.
@@ -548,7 +617,7 @@ impl<'a> Body<'a> {
 #[cfg(test)]
 mod tests {
     use super::super::hls::{Hls, Media, read};
-    use super::{is_different, select};
+    use super::{Variant, find_again, is_different, select};
 
     #[test]
     fn selects_a_variant() {
@@ -567,6 +636,42 @@ mod tests {
         assert_eq!(select(&entries[2..3], None), [0]);
         assert_eq!(select(&entries[4..], None), [0]);
         assert_eq!(select(&[], None), [0; 0]);
+        let mut entries = entries;
+        entries[1].preferred = false;
+        assert_eq!(select(&entries, None), [3]);
+    }
+
+    #[test]
+    fn finds_the_selected_variant_again() {
+        let variant = |address: &str, bit_rate| Variant {
+            address: format!("http://a.example/{address}").parse().unwrap(),
+            bit_rate,
+            average_bit_rate: None,
+            codecs: None,
+            audio_name: None,
+            language: None,
+            channels: None,
+            preferred: true,
+            video: false,
+        };
+        let list = [
+            variant("a?t=1", 64),
+            variant("b?t=1", 128),
+            variant("c?t=1", 128),
+            variant("d?q=1", 32),
+            variant("d?q=2", 48),
+        ];
+        for (wanted, result) in [
+            (variant("c?t=1", 128), vec![2, 1]),
+            (variant("c?t=0", 128), vec![2, 1]),
+            (variant("x", 64), vec![0]),
+            (variant("a?t=0", 65), vec![0]),
+            (variant("d?q=2", 50), vec![4]),
+            (variant("d?q=3", 50), vec![]),
+            (variant("x", 1), vec![]),
+        ] {
+            assert_eq!(find_again(&list, &wanted), result, "{wanted:?}");
+        }
     }
 
     #[test]

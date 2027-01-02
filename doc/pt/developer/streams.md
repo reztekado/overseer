@@ -1,4 +1,4 @@
-<!-- en: 595d254fe6f9e477 -->
+<!-- en: 36d935791e38cf71 -->
 # Streams da internet
 
 O overseer lê estações de servidores Icecast, Shoutcast e semelhantes, e estações que usam HLS.
@@ -64,9 +64,18 @@ Uma estação HLS não tem um stream sem fim. Ela fornece muitos arquivos curtos
 
 ### Variantes
 
-Muitas estações têm variantes com taxas de bits diferentes. `Connection::hls` mostra todas elas e a variante que o overseer lê. O overseer seleciona a maior taxa de bits que não passa de `Settings::largest_bit_rate`, e não muda de variante depois. Se houver uma variante sem vídeo, ou com áudio separado, o overseer não carrega vídeo. Ele só usa AC-3 e E-AC-3 se não houver outro codec, porque não consegue decodificá-los.
+Muitas estações têm variantes com taxas de bits diferentes. `Connection::hls` mostra todas elas e a variante que o overseer lê. Sem uma seleção do usuário, o overseer usa a maior taxa de bits que não passa de `Settings::largest_bit_rate`, e não muda de variante depois. Se houver uma variante sem vídeo, ou com áudio separado, o overseer não carrega vídeo. Ele só usa AC-3 e E-AC-3 se não houver outro codec, porque não consegue decodificá-los.
 
 Se mais de uma variante tiver a mesma taxa de bits e os mesmos codecs, geralmente elas são o mesmo áudio em servidores diferentes. O overseer tenta essas variantes na sequência delas.
+
+O usuário pode selecionar a variante:
+
+1. `variants` pede à estação as suas versões de áudio. Cada uma mostra a taxa de bits e os codecs, e também o nome, o idioma e o número de canais se a estação tiver áudio separado. A lista fica vazia se o endereço der apenas um stream.
+2. O programa coloca a `Variant` selecionada em `Settings::variant` e abre um `Reader`.
+
+Assim, o overseer nunca usa outra versão. Os endereços em uma playlist podem mudar; por isso, depois de uma nova conexão, o overseer procura os mesmos valores declarados e, depois, o mesmo endereço. Se a estação não tiver mais essa versão, a falha é `NoVariant`, e o overseer tenta de novo. Para mudar de versão, abra um novo `Reader` e comece uma nova medição.
+
+Uma variante pode ter mais de um áudio separado, por exemplo em dois idiomas. Todos eles estão na lista. Sem uma seleção, o overseer usa o que a estação prefere. Se muitas variantes com vídeo usarem o mesmo áudio, a lista o mostra uma vez, com a menor taxa de bits.
 
 ### Segmentos
 
@@ -157,15 +166,15 @@ Um endereço com nome de usuário é recusado, e ainda não há função para se
 
 ## Testes
 
-Os testes usam servidores simulados no mesmo computador. Eles testam conexões perdidas, silêncio, playlists, servidores antigos, redirecionamentos, páginas incorretas, certificados, um proxy e um programa lento demais. Para o HLS, eles também testam segmentos que faltam ou são interrompidos, playlists antigas, partes de arquivos e uma estação que para ou começa de novo. `cargo xtask test-aac` também testa os streams com a biblioteca AAC real.
+Os testes usam servidores simulados no mesmo computador. Eles testam conexões perdidas, silêncio, playlists, servidores antigos, redirecionamentos, páginas incorretas, certificados, um proxy e um programa lento demais. Para o HLS, eles também testam segmentos que faltam ou são interrompidos, playlists antigas, partes de arquivos, a seleção de uma versão e uma estação que para ou começa de novo. `cargo xtask test-aac` também testa os streams com a biblioteca AAC real.
 
 Para ler uma estação real, use este comando:
 
 ```
-cargo run --release -p overseer-input --example stream-test -- <endereço> [--time <segundos>] [--aac <biblioteca>] [--proxy <endereço>] [--bit-rate <bit/s>] [--segments]
+cargo run --release -p overseer-input --example stream-test -- <endereço> [--time <segundos>] [--aac <biblioteca>] [--proxy <endereço>] [--bit-rate <bit/s>] [--versions] [--version <número>] [--segments]
 ```
 
-Ele mostra a conexão, os títulos, as falhas e o loudness. Não adicione gravações de estações reais ao repositório.
+`--versions` mostra as versões de áudio de uma estação HLS, e `--version 2` lê a segunda. O programa mostra a conexão, os títulos, as falhas e o loudness. Não adicione gravações de estações reais ao repositório.
 
 Em 2027-01-02, lemos 8 streams de 6 estações com este programa, por meio de um proxy: MP3 em 24, 44,1 e 48 kHz, AAC-LC, HE-AAC v2 e FLAC. Em 34 s de uma estação MP3, o loudness integrado e o true peak concordam com o FFmpeg em até 0,1 dB. Depois da adição do FLAC e do Opus, lemos 9 streams de 7 estações: 3 com Opus, 5 com FLAC em Ogg e 1 com FLAC sem contêiner.
 

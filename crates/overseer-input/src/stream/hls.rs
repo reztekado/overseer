@@ -20,6 +20,11 @@ const LONGEST: f64 = 24.0 * 3600.0;
 /// The largest target duration, in seconds.
 const LARGEST_TARGET: u64 = 3600;
 
+/// The largest number of variants, of separate audio files, and of audio versions
+/// in a master playlist. A station has much fewer. The limit protects the memory
+/// and the processor.
+const ENTRIES: usize = 500;
+
 /// The contents of a playlist.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Hls {
@@ -27,7 +32,8 @@ pub enum Hls {
     Media(Media),
 }
 
-/// One variant in a master playlist.
+/// One audio version in a master playlist: a variant, or one of the separate audio
+/// files of a variant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     /// The address of the media playlist with the audio. It can be relative.
@@ -37,6 +43,10 @@ pub struct Entry {
     pub codecs: Option<String>,
     /// The name of the separate audio, if the variant has one.
     pub audio_name: Option<String>,
+    pub language: Option<String>,
+    pub channels: Option<String>,
+    /// False if the variant has other audio that the station prefers.
+    pub preferred: bool,
     /// The address also gives video.
     pub video: bool,
 }
@@ -122,6 +132,8 @@ fn read_master(text: &str) -> Option<Vec<Entry>> {
     struct Audio<'a> {
         group: &'a str,
         name: &'a str,
+        language: Option<&'a str>,
+        channels: Option<&'a str>,
         address: Option<&'a str>,
         default: bool,
     }
@@ -134,44 +146,79 @@ fn read_master(text: &str) -> Option<Vec<Entry>> {
             Some(Audio {
                 group: attribute(list, "GROUP-ID")?,
                 name: attribute(list, "NAME").unwrap_or_default(),
+                language: attribute(list, "LANGUAGE"),
+                channels: attribute(list, "CHANNELS"),
                 address: attribute(list, "URI"),
                 default: attribute(list, "DEFAULT") == Some("YES"),
             })
         })
+        .take(ENTRIES)
         .collect();
-    let mut entries = Vec::new();
+    let mut entries: Vec<Entry> = Vec::new();
+    // Many variants with video can use the same audio. Then the lowest bit rate
+    // is the nearest to that of the audio.
+    let mut add = |entry: Entry| {
+        let same = |known: &Entry| known.address == entry.address;
+        match entries.iter().position(same) {
+            Some(index) => {
+                let known = &mut entries[index];
+                let preferred = known.preferred || entry.preferred;
+                if entry.bit_rate < known.bit_rate {
+                    *known = entry;
+                }
+                known.preferred = preferred;
+            }
+            None if entries.len() < ENTRIES => entries.push(entry),
+            _ => {}
+        }
+    };
     let mut variant = None;
+    let mut count = 0;
     for line in lines().filter(|line| !line.is_empty()) {
         if let Some(list) = line.strip_prefix("#EXT-X-STREAM-INF:") {
             variant = Some(list);
         } else if !line.starts_with('#')
             && let Some(list) = variant.take()
         {
+            count += 1;
+            if count > ENTRIES {
+                break;
+            }
             let codecs = attribute(list, "CODECS");
-            let mut entry = Entry {
+            let entry = Entry {
                 address: line.to_owned(),
                 bit_rate: attribute(list, "BANDWIDTH")?.parse().ok()?,
                 average_bit_rate: attribute(list, "AVERAGE-BANDWIDTH")
                     .and_then(|value| value.parse().ok()),
                 codecs: codecs.map(|codecs| clean_text(codecs.as_bytes())),
                 audio_name: None,
+                language: None,
+                channels: None,
+                preferred: true,
                 video: attribute(list, "RESOLUTION").is_some() || codecs.is_some_and(has_video),
             };
-            if let Some(group) = attribute(list, "AUDIO") {
-                let in_group = || audio.iter().filter(|audio| audio.group == group);
-                let selected = in_group()
-                    .find(|audio| audio.default)
-                    .or_else(|| in_group().next());
-                if let Some(audio) = selected {
-                    entry.audio_name = Some(clean_text(audio.name.as_bytes()));
-                    // Without an address, the audio is in the variant itself.
-                    if let Some(address) = audio.address {
-                        entry.address = address.to_owned();
-                        entry.video = false;
-                    }
+            let group = attribute(list, "AUDIO");
+            let in_group = || audio.iter().filter(|audio| Some(audio.group) == group);
+            let preferred = in_group().position(|audio| audio.default).unwrap_or(0);
+            for (number, audio) in in_group().enumerate() {
+                let text = |text: &str| clean_text(text.as_bytes());
+                let mut entry = Entry {
+                    audio_name: Some(text(audio.name)),
+                    language: audio.language.map(text),
+                    channels: audio.channels.map(text),
+                    preferred: number == preferred,
+                    ..entry.clone()
+                };
+                // Without an address, the audio is in the variant itself.
+                if let Some(address) = audio.address {
+                    entry.address = address.to_owned();
+                    entry.video = false;
                 }
+                add(entry);
             }
-            entries.push(entry);
+            if in_group().next().is_none() {
+                add(entry);
+            }
         }
     }
     (!entries.is_empty()).then_some(entries)
@@ -328,7 +375,10 @@ mod tests {
             #EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,AUDIO=\"a\"\r\n\
             video.m3u8\r\n\
             #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"One\",URI=\"one.m3u8\"\r\n\
-            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Two\",DEFAULT=YES,URI=\"two.m3u8\"\r\n";
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Two\",LANGUAGE=\"pt\",CHANNELS=\"2\",\
+            DEFAULT=YES,URI=\"two.m3u8\"\r\n\
+            #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=320x180,AUDIO=\"a\"\r\n\
+            small.m3u8\r\n";
         let Some(Hls::Master(entries)) = read(text) else {
             panic!();
         };
@@ -337,9 +387,27 @@ mod tests {
         assert_eq!(entries[0].average_bit_rate, Some(60_000));
         assert_eq!(entries[0].codecs.as_deref(), Some("mp4a.40.5"));
         assert!(!entries[0].video && entries[1].video && !entries[2].video);
-        assert_eq!(entries[2].address, "two.m3u8");
-        assert_eq!(entries[2].audio_name.as_deref(), Some("Two"));
-        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[2].address, "one.m3u8");
+        assert_eq!(entries[3].address, "two.m3u8");
+        assert_eq!(entries[3].audio_name.as_deref(), Some("Two"));
+        assert_eq!(entries[3].language.as_deref(), Some("pt"));
+        assert_eq!(entries[3].channels.as_deref(), Some("2"));
+        assert!(!entries[2].preferred && entries[3].preferred);
+        // Two variants use the same audio.
+        assert_eq!(entries[3].bit_rate, 800_000);
+        assert_eq!(entries.len(), 4);
+    }
+
+    #[test]
+    fn limits_the_size_of_a_master_playlist() {
+        let audio = (0..1000)
+            .map(|n| format!("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"{n}\",URI=\"{n}\"\n"));
+        let variants =
+            (0..1000).map(|n| format!("#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\nv{n}\n"));
+        let Some(Hls::Master(entries)) = read(&audio.chain(variants).collect::<String>()) else {
+            panic!();
+        };
+        assert_eq!(entries.len(), super::ENTRIES);
     }
 
     #[test]
