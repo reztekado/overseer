@@ -6,8 +6,10 @@
 //! frequency values. Thus the frequency and the deviation do not drift, and the
 //! only errors are those that you ask for and the steps of the 8-bit converter.
 
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 use std::io::{self, Read};
+
+use crate::rds::{Rds, RdsSamples};
 
 /// One sine tone in the multiplex signal of a station.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,6 +30,8 @@ pub struct Station {
     pub level_db: f64,
     /// The multiplex signal. A station without tones is a clean carrier.
     pub tones: Vec<Tone>,
+    /// The RDS signal. It is also a part of the multiplex signal.
+    pub rds: Option<Rds>,
 }
 
 /// A receiver, its errors, and the stations that it receives.
@@ -72,6 +76,7 @@ impl Radio {
                             (index, Turn::new(tone.frequency_hz / rate))
                         })
                         .collect(),
+                    rds: station.rds.as_ref().map(|rds| RdsPhase::new(rds, rate)),
                 })
                 .collect(),
             noise_steps: self.noise_steps,
@@ -101,6 +106,38 @@ struct StationState {
     carrier: Turn,
     /// The modulation index and the phase of each tone.
     tones: Vec<(f64, Turn)>,
+    rds: Option<RdsPhase>,
+}
+
+/// The sum of the RDS signal. It has the phase of the carrier that this signal
+/// causes.
+#[derive(Clone, Debug)]
+struct RdsPhase {
+    samples: RdsSamples,
+    factor: f64,
+    sum: f64,
+}
+
+impl RdsPhase {
+    fn new(rds: &Rds, rate: f64) -> Self {
+        // A sum of samples is not the exact integral. For a narrow band, one
+        // factor corrects this.
+        let angle = PI * rds.subcarrier_hz / rate;
+        Self {
+            samples: RdsSamples::new(rds, rate),
+            factor: TAU / rate * angle.sin() / angle,
+            sum: 0.0,
+        }
+    }
+
+    fn next(&mut self) -> f64 {
+        // The mean of the sums before and after the sample has its exact time.
+        let half = self.samples.next_sample() * self.factor / 2.0;
+        self.sum += half;
+        let phase = self.sum;
+        self.sum += half;
+        phase
+    }
 }
 
 impl RadioSamples {
@@ -111,6 +148,9 @@ impl RadioSamples {
             for (index, tone) in &mut station.tones {
                 // The integral of a deviation of cos(x) is sin(x).
                 phase += *index * tone.next().sin();
+            }
+            if let Some(rds) = &mut station.rds {
+                phase += rds.next();
             }
             let (sin, cos) = phase.sin_cos();
             i += station.amplitude * cos;
@@ -151,24 +191,40 @@ impl Read for RadioSamples {
 /// The sum has no rounding error, so it does not drift in a long signal. The
 /// step of the frequency is less than 0.001 Hz at 2.4 MS/s.
 #[derive(Clone, Copy, Debug)]
-struct Turn {
+pub(crate) struct Turn {
     phase: u64,
     step: u64,
 }
 
 impl Turn {
     fn new(turns_per_sample: f64) -> Self {
-        let fraction = turns_per_sample - turns_per_sample.floor();
+        Self::with_phase(turns_per_sample, 0.0)
+    }
+
+    /// Starts with a phase in turns.
+    pub(crate) fn with_phase(turns_per_sample: f64, phase: f64) -> Self {
+        let whole = |turns: f64| ((turns - turns.floor()) * 2_f64.powi(64)) as u64;
         Self {
-            phase: 0,
-            step: (fraction * 2_f64.powi(64)) as u64,
+            phase: whole(phase),
+            step: whole(turns_per_sample),
         }
+    }
+
+    /// The phase in turns. It is less than 1.
+    pub(crate) fn turns(self) -> f64 {
+        // Only 53 bits, so that the result is never rounded up to 1.
+        (self.phase >> 11) as f64 / 2_f64.powi(53)
+    }
+
+    /// One step.
+    pub(crate) fn advance(&mut self) {
+        self.phase = self.phase.wrapping_add(self.step);
     }
 
     /// The phase in radians, and then one step.
     fn next(&mut self) -> f64 {
         let phase = self.phase as f64 * (TAU / 2_f64.powi(64));
-        self.phase = self.phase.wrapping_add(self.step);
+        self.advance();
         phase
     }
 }
@@ -225,6 +281,7 @@ mod tests {
             carrier_hz: 104.5e6,
             level_db,
             tones,
+            rds: None,
         }
     }
 

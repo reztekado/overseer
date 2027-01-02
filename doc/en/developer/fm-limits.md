@@ -28,7 +28,7 @@ The program does not know the power of the station. For the ITU, a carrier error
 
 - A peak is frequent if it occurs more than 15 times in one minute. Anatel permits rare peaks above the limit.
 - The limit of 110 % (82.5 kHz) applies only if the station has stereo and a secondary channel from 53 to 99 kHz, for example RDS. The ITU has no such exception.
-- overseer cannot find RDS yet. For a stereo station, a value between 75 kHz and 82.5 kHz is thus `NotSure`.
+- overseer [finds RDS](rds.md), but no other secondary channels. For a stereo station without RDS, a value between 75 kHz and 82.5 kHz is thus `NotSure`.
 - The act gives no method and no minimum time. The result is for the time of the measurement only.
 
 ## Which Anatel act applies
@@ -60,7 +60,7 @@ For the ITU, use 900 s or more. The Anatel deviation needs 61 s or more.
 
 ## Limits for later measurements
 
-The code does not contain these limits, because their measurements do not exist yet. The items are in Anexo I of Ato nº 8104/2022, if the table does not show a different one.
+The code does not contain these limits, because their measurements do not exist yet. RDS is different: overseer measures it, but it uses the standard IEC 62106 for RDS. The items are in Anexo I of Ato nº 8104/2022, if the table does not show a different one.
 
 | Measurement | Anatel limit | Item |
 |---|---|---|
