@@ -1,9 +1,9 @@
-<!-- en: ee02dc8b6b79faa0 -->
+<!-- en: 80bf328f5cab12b6 -->
 # Modulação FM
 
 O `overseer_fm::modulation::Meter` mede o sinal MPX do [Sintonizador FM](fm-tuner.md). Ele dá a frequência da portadora, o pico do desvio, a potência MPX e o piloto estéreo. Os métodos são os da Recomendação ITU-R SM.1268-5, Anexo 2.
 
-O medidor só dá os valores. O `crates/overseer-rules` vai compará-los com os limites.
+O medidor só dá os valores. O `crates/overseer-rules` os compara com os limites. Consulte [Limites de FM](fm-limits.md).
 
 ## Valores
 
@@ -15,6 +15,8 @@ O medidor só dá os valores. O `crates/overseer-rules` vai compará-los com os 
 | `power_dbr` | Potência MPX | 60 s |
 | `short_power_dbr` | Potência MPX, apenas informativa | 1 s |
 | `largest_power_dbr` | Maior valor de `power_dbr` | Desde o início ou o último `reset` |
+| `frequent_peak_hz` | Desvio que mais de 15 picos atingiram, em Hz | 60 s |
+| `largest_frequent_peak_hz` | Maior valor de `frequent_peak_hz` | Desde o início ou o último `reset` |
 | `statistics` | Distribuição do desvio em passos de 1 kHz, e os maiores picos | Desde o início ou o último `reset` |
 
 Um valor é `None` até que o medidor tenha sinal suficiente. Os picos começam um segundo depois da portadora, porque o medidor precisa conhecer a portadora primeiro.
@@ -24,6 +26,8 @@ Um valor é `None` até que o medidor tenha sinal suficiente. Os picos começam 
 **Portadora.** O medidor calcula uma média com uma janela de Hann de um segundo. Assim, os graves quase não têm efeito: um tom de 20 Hz com o desvio de 75 kHz muda o resultado em menos de 2,4 Hz.
 
 **Pico do desvio.** O valor mais alto está quase sempre entre duas amostras. O medidor calcula a curva entre as amostras perto de cada valor alto. Ele mede toda a banda do sintonizador, sem atraso de detector, e não ignora picos curtos. A recomendação usa o máximo.
+
+**Picos frequentes.** A Anatel ignora picos que ocorrem até 15 vezes em um minuto, mas não diz como contá-los. O medidor usa o maior desvio em cada 10 ms dos últimos 60 s, e dá o 16º maior desses valores. Esta é uma escolha do overseer. Um pico longo pode contar mais de uma vez.
 
 **Distribuição.** `part_above(77)` dá a parte das amostras com um desvio de 77 kHz ou mais. A recomendação usa o valor 0,000001 (1e-6) e um tempo de 15 minutos ou mais. A distribuição usa as amostras, e não a curva entre elas.
 
@@ -35,7 +39,7 @@ Um valor é `None` até que o medidor tenha sinal suficiente. Os picos começam 
 
 1. Crie um `Meter` com `Tuner::sample_rate()`.
 2. Chame `process` com a saída do sintonizador. O tamanho dos blocos não muda os resultados.
-3. Depois de uma lacuna, chame `restart`. Isso mantém a distribuição e a maior potência.
+3. Depois de uma lacuna, chame `restart`. Isso mantém a distribuição e os maiores valores.
 4. Para uma nova estação, crie um novo `Meter`. Para começar uma nova medição da mesma estação, chame `reset`.
 
 O exemplo `fm-tuner` mostra todos os valores. Consulte [Sintonizador FM](fm-tuner.md).

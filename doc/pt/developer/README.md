@@ -1,4 +1,4 @@
-<!-- en: 98cc1fb407503d60 -->
+<!-- en: cab9ff8d4ee062fc -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -59,7 +59,7 @@ Você também pode fazer uma verificação de cada vez:
 | `crates/overseer-dsp` | Filtros, espectro e reamostragem |
 | `crates/overseer-audio` | Loudness, true peak, níveis, estéreo e espectro. Consulte [Medições de áudio](audio-measurements.md), [Clareza da fala](speech-clarity.md) e [Punch](punch.md) |
 | `crates/overseer-fm` | MPX, piloto, estéreo e RDS. Consulte [Sintonizador FM](fm-tuner.md) e [Modulação FM](fm-modulation.md) |
-| `crates/overseer-rules` | Lê os limites e compara as medições com eles |
+| `crates/overseer-rules` | Os limites, e a comparação das medições com eles. Consulte [Limites de FM](fm-limits.md) |
 | `crates/overseer-input` | Streams, arquivos e receptores |
 | `crates/overseer-sound` | Placas de som. Consulte [Placas de som](sound-cards.md) |
 | `crates/overseer-report` | Relatórios em JSON e PDF |

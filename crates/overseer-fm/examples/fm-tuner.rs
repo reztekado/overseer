@@ -12,7 +12,11 @@
 //! example `--ppm -2.66 0.26`. Without it, the uncertainty of the frequencies
 //! comes from the tolerance of the crystal.
 //!
-//! The values are only for information. They have no comparison with limits.
+//! The program compares the values with the limits of the ITU and of Anatel.
+//! It cannot examine the reception. Use `--good-reception` only if the station is
+//! strong and has no reflections and no interference (Recommendation ITU-R
+//! SM.1268-5, Annex 2, § 2). Without it, the results that depend on the
+//! reception are "not sure".
 
 use std::error::Error;
 use std::process::ExitCode;
@@ -23,20 +27,28 @@ use overseer_fm::tuner::Tuner;
 use overseer_input::receiver::{
     CrystalError, Gap, Receiver, RecordedReceiver, RtlSdrReceiver, Samples, Settings, Wanted, queue,
 };
+use overseer_rules::{Interval, Verdict, anatel, itu};
 
 const SAMPLE_RATE: f64 = 2.4e6;
 /// The centre of the received range is at this distance above the station.
 const OFFSET_HZ: f64 = 600e3;
+/// The uncertainty of the pilot deviation: the tests have an error of 2 Hz, but
+/// there was no comparison with a calibrated instrument.
+const PILOT_DEVIATION_UNCERTAINTY_HZ: f64 = 100.0;
 
 fn main() -> ExitCode {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
-    match measured_error(&mut arguments).and_then(|crystal| run(&arguments, crystal)) {
+    let length = arguments.len();
+    arguments.retain(|x| x != "--good-reception");
+    let good = arguments.len() < length;
+    match measured_error(&mut arguments).and_then(|crystal| run(&arguments, crystal, good)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("ERROR: {error}");
             eprintln!("Use: fm-tuner <station in MHz> [gain in dB] [seconds]");
             eprintln!("  or: fm-tuner <station in MHz> <file> <centre in MHz>");
             eprintln!("Measured error of the crystal: --ppm <error> <uncertainty>");
+            eprintln!("No reflections and no interference: --good-reception");
             ExitCode::FAILURE
         }
     }
@@ -55,7 +67,11 @@ fn measured_error(arguments: &mut Vec<String>) -> Result<Option<CrystalError>, B
     Ok(Some(crystal))
 }
 
-fn run(arguments: &[String], measured: Option<CrystalError>) -> Result<(), Box<dyn Error>> {
+fn run(
+    arguments: &[String],
+    measured: Option<CrystalError>,
+    good: bool,
+) -> Result<(), Box<dyn Error>> {
     let number = |n: usize, other: f64| arguments.get(n).map_or(Ok(other), |x| x.parse::<f64>());
     let station_hz = arguments
         .first()
@@ -140,6 +156,7 @@ fn run(arguments: &[String], measured: Option<CrystalError>) -> Result<(), Box<d
         ),
     }
     print(&meter, station_hz, crystal);
+    compare(&meter, tuner.sample_rate(), station_hz, crystal, good);
     println!(
         "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms. Gaps: {gaps}",
         time[0].as_secs_f64() * 1000.0 / length,
@@ -199,10 +216,86 @@ fn print(meter: &Meter, station_hz: f64, crystal: CrystalError) {
     if let Some(power) = meter.short_power_dbr() {
         println!("MPX power, last second: {power:+.2} dBr");
     }
+    match meter.largest_frequent_peak_hz() {
+        Some(peak) => println!(
+            "Frequent peaks (more than 15 in 60 s): {:.1} kHz, with the noise",
+            peak / 1e3
+        ),
+        None => println!("Frequent peaks: not sufficient time"),
+    }
     match (meter.power_dbr(), meter.largest_power_dbr()) {
         (Some(power), Some(largest)) => {
             println!("MPX power, 60 s: {power:+.2} dBr, largest value {largest:+.2} dBr");
         }
         _ => println!("MPX power, 60 s: not sufficient time"),
+    }
+}
+
+/// Compares the values with the limits.
+fn compare(meter: &Meter, rate: f64, station_hz: f64, crystal: CrystalError, good: bool) {
+    let (Some(carrier), Some(pilot)) = (meter.carrier_hz(), meter.pilot()) else {
+        return;
+    };
+    let line = |name: &str, itu: &str, anatel: &str| println!("{name:<18} {itu:<17} {anatel}");
+    let show = |name, itu, anatel| line(name, text(itu), text(anatel));
+    // These values are only correct with good reception.
+    let level = |value: Option<f64>, interval: fn(f64) -> Interval| {
+        value.filter(|_| good).map_or(Interval::UNKNOWN, interval)
+    };
+    println!();
+    line("Limits", "ITU", "Anatel");
+
+    let uncertainty = crystal.uncertainty_hz(station_hz) + CARRIER_UNCERTAINTY_HZ;
+    let interval = Interval::new(carrier, uncertainty);
+    show("Carrier", itu::carrier(interval), anatel::carrier(interval));
+
+    let statistics = meter.statistics();
+    let seconds = statistics.samples() as f64 / rate;
+    let itu = if good {
+        let part = statistics.part_above(itu::DEVIATION_KHZ);
+        itu::deviation(part, seconds)
+    } else {
+        Verdict::NotSure
+    };
+    let peak = level(meter.largest_frequent_peak_hz(), Interval::deviation);
+    // The program cannot find RDS and other secondary channels. But without a
+    // pilot there is no stereo, and the higher limit does not apply.
+    let secondary = pilot.frequency_hz.is_none().then_some(false);
+    show("Deviation", itu, anatel::deviation(peak, secondary));
+
+    let power = level(meter.largest_power_dbr(), Interval::mpx_power);
+    line(
+        "MPX power",
+        text(itu::mpx_power(power, seconds)),
+        "no limit",
+    );
+
+    let Some(frequency) = pilot.frequency_hz else {
+        println!("The pilot limits do not apply, because there is no pilot.");
+        return;
+    };
+    let hz = level(Some(pilot.deviation_hz), |hz| {
+        Interval::new(hz, PILOT_DEVIATION_UNCERTAINTY_HZ)
+    });
+    show(
+        "Pilot deviation",
+        itu::pilot_deviation(hz),
+        anatel::pilot_deviation(hz),
+    );
+    let uncertainty = crystal.uncertainty_hz(frequency) + PILOT_UNCERTAINTY_HZ;
+    let hz = Interval::new(frequency, uncertainty);
+    show(
+        "Pilot frequency",
+        itu::pilot_frequency(hz),
+        anatel::pilot_frequency(hz),
+    );
+    println!();
+}
+
+fn text(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Inside => "in the limit",
+        Verdict::NotSure => "not sure",
+        Verdict::Outside => "OUT OF THE LIMIT",
     }
 }

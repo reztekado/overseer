@@ -1,4 +1,4 @@
-<!-- en: c2fc927ae8fd438b -->
+<!-- en: 4791ab1b5e162694 -->
 # Sintonizador FM
 
 O sintonizador transforma as amostras de um receptor no sinal MPX de uma estação FM. O sinal MPX contém o áudio, o piloto, o sinal de diferença estéreo e o RDS. As medições de FM usam esse sinal. Consulte [Modulação FM](fm-modulation.md).
@@ -36,7 +36,7 @@ cargo run --release -p overseer-fm --example fm-tuner -- 104.5
 cargo run --release -p overseer-fm --example fm-tuner -- 104.5 recording.bin 105.1
 ```
 
-Ele mostra o nível, a portadora, o piloto, o desvio e a potência MPX. Uma gravação precisa ter mais de 2 s. Esses valores são apenas informativos.
+Ele mostra o nível, a portadora, o piloto, o desvio e a potência MPX. Uma gravação precisa ter mais de 2 s. Ele também compara os valores com os limites da UIT e da Anatel. Consulte [Limites de FM](fm-limits.md).
 
 ## Erro do cristal
 
