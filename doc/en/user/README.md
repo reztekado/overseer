@@ -2,7 +2,7 @@
 
 overseer will measure and analyze broadcast FM and internet audio streams. It will compare them with standards and rules, and it will give technical and subjective quality metrics.
 
-There is no version to install yet. The program has only its base, and it measures only test signals. [Use the program](program.md) describes its commands, its files and its settings. This guide will grow together with the program.
+There is no final version to install yet, but there are [programs for tests](test-programs.md). The program has only its base, and it measures only test signals. [Use the program](program.md) describes its commands, its files and its settings. This guide will grow together with the program.
 
 ## Target systems
 

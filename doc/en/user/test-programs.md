@@ -18,7 +18,7 @@ The programs have no digital signature. Thus Windows can show a warning at the f
 
 | Program | Task | Example of the parameters |
 |---|---|---|
-| `overseer` | The program itself | `--version` |
+| `overseer` | The program itself. Refer to [Use the program](https://github.com/reztekado/overseer/blob/main/doc/en/user/program.md) | `measure sim:tone --time 30s` |
 | `stream-test` | Reads an Icecast, Shoutcast or HLS station, and shows its data and loudness | `<address> --time 60` |
 | `fm-tuner` | Measures an FM station with an RTL-SDR dongle: modulation, RDS and reflections | `104.5` |
 | `rtlsdr_test` | Makes sure that the RTL-SDR dongle operates correctly | `104.5` |

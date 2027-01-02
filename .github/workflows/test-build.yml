@@ -222,6 +222,7 @@ jobs:
             count=$((count + 1))
           done
           [ "$count" -ge 9 ]
+          ./overseer measure sim:tone --time 5s < /dev/null
           # As the user does it: the library goes next to the programs.
           cp "../overseer-aac-$SYSTEM/"*overseer-aac-* .
           ./aac-test < /dev/null

@@ -1,4 +1,4 @@
-<!-- en: 85a4449048e8cfbe -->
+<!-- en: 71e34b823ef721ee -->
 # Programas de teste
 
 O GitHub gera estes arquivos depois de cada alteração do overseer. Eles são só para testes e não são uma versão final. Baixe-os do [lançamento "Test build"](https://github.com/reztekado/overseer/releases/tag/test). O arquivo `SHA256SUMS.txt` contém as somas de verificação deles.
@@ -19,7 +19,7 @@ Os programas não têm assinatura digital. Por isso, o Windows pode mostrar um a
 
 | Programa | Tarefa | Exemplo dos parâmetros |
 |---|---|---|
-| `overseer` | O próprio programa | `--version` |
+| `overseer` | O próprio programa. Veja [Usar o programa](https://github.com/reztekado/overseer/blob/main/doc/pt/user/program.md) | `measure sim:tone --time 30s` |
 | `stream-test` | Lê uma emissora Icecast, Shoutcast ou HLS e mostra os dados e o loudness dela | `<endereço> --time 60` |
 | `fm-tuner` | Mede uma emissora de FM com um RTL-SDR: modulação, RDS e reflexões | `104.5` |
 | `rtlsdr_test` | Verifica se o RTL-SDR funciona corretamente | `104.5` |
