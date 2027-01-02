@@ -3,7 +3,7 @@
 //! The speech meter with a real voice. `tests/speech/README.md` contains the
 //! source of the voice.
 
-use overseer_audio::{Error, Speech, SpeechMeter, SpeechNetworks};
+use overseer_audio::{Channel, Error, Meter, Speech, SpeechMeter, SpeechNetworks};
 use overseer_sim::audio::noise;
 
 const RATE: u32 = 48_000;
@@ -41,7 +41,7 @@ fn measure(signal: &[f64]) -> Vec<Option<Speech>> {
     signal.chunks(RATE as usize).map(second).collect()
 }
 
-/// The noise of the comparison with Desvio75.
+/// Noise with less energy at high frequencies.
 fn soft_noise(samples: usize) -> Vec<f32> {
     let (mut state, mut last) = (1_u32, 0.0_f32);
     let next = |_| {
@@ -58,40 +58,96 @@ fn rms(signal: &[f32]) -> f32 {
     (signal.iter().map(|x| x * x).sum::<f32>() / signal.len() as f32).sqrt()
 }
 
-/// The expected values come from a run of Desvio75 with the same signals.
-///
-/// They also show the known limit of the method: the level of the signal
-/// changes the result.
-#[test]
-fn clarity_agrees_with_desvio75() {
+/// The voice with noise. `above_noise` is its level above the noise in dB, and
+/// `level` is the change of the level of the mix in dB.
+fn mix(above_noise: Option<f32>, level: f32) -> Vec<f32> {
     let voice = voice();
     let noise = soft_noise(voice.len());
-    // The level of the voice above the noise, the level of the mix, and the
-    // clarity.
-    let cases = [
-        (None, 0.0, 95.497),
-        (None, -20.0, 87.698),
-        (Some(10.0_f32), 0.0, 77.703),
-        (Some(4.0), 0.0, 56.429),
-        (Some(4.0), -20.0, 12.274),
-    ];
-    std::thread::scope(|scope| {
-        for (above_noise, level, expected) in cases {
-            let (voice, noise) = (&voice, &noise);
-            scope.spawn(move || {
-                let amount =
-                    above_noise.map_or(0.0, |db| rms(voice) / rms(noise) * 10_f32.powf(-db / 20.0));
-                let gain = 10_f32.powf(level / 20.0);
-                let mix = voice.iter().zip(noise);
-                let mix: Vec<f32> = mix.map(|(x, n)| gain * (x + amount * n)).collect();
-                let clarity = measure(&at_48_khz(&mix, 12))[11].unwrap().clarity;
-                assert!(
-                    (clarity - expected).abs() < 0.05,
-                    "{above_noise:?} {level}: {clarity}, not {expected}"
-                );
-            });
-        }
+    let amount = above_noise.map_or(0.0, |db| {
+        rms(&voice) / rms(&noise) * 10_f32.powf(-db / 20.0)
     });
+    let gain = 10_f32.powf(level / 20.0);
+    let mix = voice.iter().zip(noise);
+    mix.map(|(x, n)| gain * (x + amount * n)).collect()
+}
+
+/// The volume of the full signal has no effect, and noise decreases the
+/// clarity. Without the anchor, the mix with 4 dB had 56 % at 0 dB and 12 % at
+/// -20 dB.
+#[test]
+fn noise_changes_the_clarity_and_the_volume_does_not() {
+    let clarity = |above_noise| {
+        let [usual, quiet] = std::thread::scope(|scope| {
+            [0.0, -20.0]
+                .map(|level| {
+                    scope.spawn(move || measure(&at_48_khz(&mix(above_noise, level), 12))[11])
+                })
+                .map(|result| result.join().unwrap().unwrap())
+        });
+        assert!(
+            (usual.clarity - quiet.clarity).abs() < 1.0,
+            "{above_noise:?}: {usual:?} {quiet:?}"
+        );
+        assert!((usual.loudness - quiet.loudness - 20.0).abs() < 0.1);
+        assert!(usual.above_programme.abs() < 2.0 && quiet.above_programme.abs() < 2.0);
+        usual.clarity
+    };
+    let [clean, little, much] = [None, Some(10.0), Some(4.0)].map(clarity);
+    assert!(clean > 90.0, "{clean}");
+    assert!((70.0..85.0).contains(&little), "{little}");
+    assert!((45.0..65.0).contains(&much), "{much}");
+}
+
+/// A voice that is much quieter than the programme before it gets a low value.
+/// LUFS-L is the loudness of the voice after 10 s, but LUFS-I keeps the value
+/// low. Without the loud programme, the same voice has no decrease.
+#[test]
+fn a_quiet_voice_after_a_loud_programme_decreases_the_clarity() {
+    let after_a_loud_programme = |level: f64| {
+        let voice = at_48_khz(&voice(), 22);
+        let gain = 10_f64.powf(level / 20.0);
+        // The loudness of this noise is that of the voice.
+        let mut signal = noise(1.0, 12 * RATE as usize, 1);
+        let loudness = |signal: &[f64]| {
+            let mut meter = Meter::new(RATE, &[Channel::Front; 2]).unwrap();
+            meter.process(&[signal, signal], |_| {});
+            meter.summary().integrated.unwrap()
+        };
+        let change = 10_f64.powf((loudness(&voice) - loudness(&signal)) / 20.0);
+        signal.iter_mut().for_each(|x| *x *= change);
+        signal.extend(voice.iter().map(|x| gain * x));
+        let results = measure(&signal);
+        [results[17].unwrap(), results[33].unwrap()]
+    };
+    let [start, _] = after_a_loud_programme(0.0);
+    assert!(start.clarity > 85.0, "{start:?}");
+    let [start, end] = after_a_loud_programme(-12.0);
+    assert!(
+        start.clarity < 50.0 && start.above_programme < -9.0,
+        "{start:?}"
+    );
+    assert!(
+        end.clarity < 80.0 && (-10.0..-6.0).contains(&end.above_programme),
+        "{end:?}"
+    );
+    let alone = measure(&at_48_khz(&mix(None, -12.0), 22))[21].unwrap();
+    assert!(
+        alone.clarity > 85.0 && alone.above_programme > -2.0,
+        "{alone:?}"
+    );
+}
+
+/// Loud music after the voice is not an error of the voice.
+#[test]
+fn a_loud_programme_after_the_voice_has_no_effect() {
+    let mut signal = at_48_khz(&mix(None, -12.0), 8);
+    signal.extend(noise(0.5, RATE as usize, 1));
+    let results = measure(&signal);
+    let [before, after] = [results[7].unwrap(), results[8].unwrap()];
+    assert!(
+        (before.clarity - after.clarity).abs() < 10.0,
+        "{before:?} {after:?}"
+    );
 }
 
 #[test]

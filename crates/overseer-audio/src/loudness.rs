@@ -6,6 +6,7 @@
 //! loudness range obeys EBU Tech 3342, version 4.
 
 use crate::decibels;
+use crate::last::Last;
 
 /// The values of the first gate, in LUFS.
 const ABSOLUTE_GATE: f64 = -70.0;
@@ -99,9 +100,71 @@ impl Blocks {
     }
 }
 
+/// The loudness of the last 10 s (LUFS-L), with the two gates of the integrated
+/// loudness.
+#[derive(Clone, Debug)]
+pub struct LongTerm {
+    /// The weighted powers of the last parts of 50 ms.
+    parts: Last<f64>,
+    /// True if the next part completes a distance of 100 ms.
+    is_second: bool,
+    /// The weighted powers of 400 ms.
+    powers: Last<f64>,
+}
+
+impl LongTerm {
+    /// The parts in 400 ms.
+    const PARTS: usize = 8;
+    /// The blocks of 400 ms, with a distance of 100 ms, that are fully in 10 s.
+    const POWERS: usize = 97;
+
+    pub fn new() -> Self {
+        Self {
+            parts: Last::new(Self::PARTS),
+            is_second: false,
+            powers: Last::new(Self::POWERS),
+        }
+    }
+
+    pub fn restart(&mut self) {
+        *self = Self::new();
+    }
+
+    /// Adds the weighted power of the next 50 ms. The result is the power of
+    /// 400 ms if this part completes such a block.
+    pub fn add(&mut self, power: f64) -> Option<f64> {
+        self.parts.push(power);
+        let is_complete = self.is_second && self.parts.is_full();
+        self.is_second = !self.is_second;
+        is_complete.then(|| {
+            let power = self.parts.oldest().sum::<f64>() / Self::PARTS as f64;
+            self.powers.push(power);
+            power
+        })
+    }
+
+    /// True after the first 10 s.
+    pub fn is_full(&self) -> bool {
+        self.powers.is_full()
+    }
+
+    /// The loudness in LUFS. Before [`is_full`](Self::is_full), it is for the
+    /// time from the start. `None` without a block above -70 LUFS.
+    pub fn loudness(&self) -> Option<f64> {
+        const RELATIVE_GATE: f64 = -10.0;
+        let loudness_above = |gate: f64| {
+            let powers = self.powers.oldest().filter(|&power| lufs(power) > gate);
+            let (count, sum) = powers.fold((0, 0.0), |(count, sum), x| (count + 1, sum + x));
+            (count > 0).then(|| lufs(sum / f64::from(count)))
+        };
+        let first = loudness_above(ABSOLUTE_GATE)?;
+        loudness_above(ABSOLUTE_GATE.max(first + RELATIVE_GATE))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ABSOLUTE_GATE, Blocks, lufs};
+    use super::{ABSOLUTE_GATE, Blocks, LongTerm, lufs};
     use overseer_sim::audio::noise;
 
     fn mean(powers: &[f64]) -> f64 {
@@ -154,6 +217,26 @@ mod tests {
         blocks.add(1e-8);
         assert_eq!(blocks.integrated(), None);
         assert_eq!(blocks.range(), None);
+    }
+
+    #[test]
+    fn long_term_loudness_uses_the_last_10_s_and_the_gates() {
+        let mut long_term = LongTerm::new();
+        let mut add = |loudness: f64, seconds: usize| {
+            let power = 10_f64.powf((loudness + 0.691) / 10.0);
+            for _ in 0..20 * seconds {
+                long_term.add(power);
+            }
+            (long_term.loudness(), long_term.is_full())
+        };
+        assert_eq!(add(-80.0, 1), (None, false));
+        let (start, is_full) = add(-20.0, 5);
+        assert!((start.unwrap() + 20.0).abs() < 0.2 && !is_full);
+        // The relative gate removes the quiet part.
+        let (gated, is_full) = add(-40.0, 5);
+        assert!((gated.unwrap() + 20.0).abs() < 0.2 && is_full);
+        let (end, _) = add(-40.0, 5);
+        assert!((end.unwrap() + 40.0).abs() < 1e-9);
     }
 
     #[test]

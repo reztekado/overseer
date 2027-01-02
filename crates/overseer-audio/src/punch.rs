@@ -19,7 +19,7 @@ use crate::biquad::{Biquad, Values};
 use crate::error::{Error, check_sample_rate};
 use crate::k_weighting::ChannelLoudness;
 use crate::last::Last;
-use crate::loudness::lufs;
+use crate::loudness::{LongTerm, lufs};
 use crate::valid;
 
 /// The frames of the method have a fixed number of samples at this rate.
@@ -28,12 +28,6 @@ const RATE: u32 = 44_100;
 const BANDWIDTH: f64 = 15_000.0;
 /// The meter calculates blocks of 50 ms.
 const BLOCKS_PER_SECOND: u64 = 20;
-/// The blocks for one value of the loudness (400 ms).
-const LOUDNESS_BLOCKS: usize = 8;
-/// The blocks between two values of the loudness (100 ms).
-const LOUDNESS_DISTANCE: u64 = 2;
-/// The values of the loudness that are fully in a time of 10 s.
-const LOUDNESS_VALUES: usize = 97;
 /// The loudness of the music in the listening tests, in LUFS.
 const REFERENCE_LOUDNESS: f64 = -23.0;
 /// A line of the spectrum passes if its change is more than this number of
@@ -82,10 +76,7 @@ pub struct PunchMeter {
     /// The blocks that are complete.
     blocks: u64,
     loudness: [ChannelLoudness; 2],
-    /// The weighted powers of the last blocks.
-    block_powers: Last<f64>,
-    /// The weighted powers of 400 ms in the last 10 s.
-    powers: Last<f64>,
+    long_term: LongTerm,
     resampler: Resampler,
     scores: Scores,
 }
@@ -107,8 +98,7 @@ impl PunchMeter {
             samples: [Vec::new(), Vec::new()],
             blocks: 0,
             loudness: [loudness.clone(), loudness],
-            block_powers: Last::new(LOUDNESS_BLOCKS),
-            powers: Last::new(LOUDNESS_VALUES),
+            long_term: LongTerm::new(),
             resampler,
             scores: Scores::new(),
         })
@@ -151,8 +141,7 @@ impl PunchMeter {
         self.samples.iter_mut().for_each(Vec::clear);
         self.blocks = 0;
         self.loudness.iter_mut().for_each(ChannelLoudness::restart);
-        self.block_powers.clear();
-        self.powers.clear();
+        self.long_term.restart();
         self.resampler.restart();
         self.scores.restart();
     }
@@ -161,7 +150,10 @@ impl PunchMeter {
     /// 10 s have no part above -70 LUFS.
     #[must_use]
     pub fn punch(&self) -> Option<Punch> {
-        self.scores.punch(self.long_term()?)
+        if !self.long_term.is_full() {
+            return None;
+        }
+        self.scores.punch(self.long_term.loudness()?)
     }
 
     /// The length of the current block. At some rates, the blocks have two
@@ -174,12 +166,8 @@ impl PunchMeter {
     fn complete_block(&mut self) {
         let channels = self.loudness.iter_mut().zip(&self.samples);
         let power = channels.map(|(channel, samples)| channel.power(samples));
-        self.block_powers.push(power.sum());
+        self.long_term.add(power.sum());
         self.blocks += 1;
-        if self.block_powers.is_full() && self.blocks.is_multiple_of(LOUDNESS_DISTANCE) {
-            let sum: f64 = self.block_powers.oldest().sum();
-            self.powers.push(sum / LOUDNESS_BLOCKS as f64);
-        }
 
         let [left, right] = &self.samples;
         let mono = left.iter().zip(right).map(|(l, r)| (0.5 * (l + r)) as f32);
@@ -189,23 +177,6 @@ impl PunchMeter {
         let audio: Vec<f64> = audio.into_iter().map(f64::from).collect();
         self.scores.process(&audio);
         self.samples.iter_mut().for_each(Vec::clear);
-    }
-
-    /// The loudness of the last 10 s in LUFS, with the two gates of ITU-R
-    /// BS.1770-6.
-    fn long_term(&self) -> Option<f64> {
-        const ABSOLUTE_GATE: f64 = -70.0;
-        const RELATIVE_GATE: f64 = -10.0;
-        let loudness_above = |gate: f64| {
-            let powers = self.powers.oldest().filter(|&power| lufs(power) > gate);
-            let (count, sum) = powers.fold((0, 0.0), |(count, sum), x| (count + 1, sum + x));
-            (count > 0).then(|| lufs(sum / f64::from(count)))
-        };
-        if !self.powers.is_full() {
-            return None;
-        }
-        let first = loudness_above(ABSOLUTE_GATE)?;
-        loudness_above(ABSOLUTE_GATE.max(first + RELATIVE_GATE))
     }
 }
 
