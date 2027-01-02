@@ -37,7 +37,7 @@ pub const STOP: f64 = 120.0 / 480.0;
 const KAISER: f64 = 7.9;
 
 /// The number of terms of the arctangent. The next term is less than 1e-16.
-const TERMS: usize = 11;
+pub(crate) const TERMS: usize = 11;
 
 /// The tangent of a quarter of a right angle. The arctangent needs only values
 /// up to here.
@@ -231,7 +231,7 @@ fn filter<const N: usize>(angles: &[f64], filter: &[f64; LENGTH]) -> [f64; N] {
 /// There are no branches, so the processor can calculate some angles at the
 /// same time.
 #[inline(always)]
-fn angle(y: f64, x: f64, terms: &[f64; TERMS]) -> f64 {
+pub(crate) fn angle(y: f64, x: f64, terms: &[f64; TERMS]) -> f64 {
     let (width, height) = (x.abs(), y.abs());
     // First, turn the point into the part from 0 to 45 degrees.
     let steep = height > width;
@@ -264,7 +264,7 @@ fn angle(y: f64, x: f64, terms: &[f64; TERMS]) -> f64 {
 /// They come from the Chebyshev series of the arctangent:
 /// `atan(x) = 2 * sum((-1)^k * q^(2 k + 1) / (2 k + 1) * T(2 k + 1, x / LIMIT))`,
 /// where `q` is the tangent of one half of the largest angle.
-fn arctangent_terms() -> [f64; TERMS] {
+pub(crate) fn arctangent_terms() -> [f64; TERMS] {
     let q = ((1.0 + LIMIT * LIMIT).sqrt() - 1.0) / LIMIT;
     let mut terms = [0.0; TERMS];
     // The factors of T(n - 1) and T(n), for the powers 0, 1, 2 ...

@@ -35,7 +35,7 @@ cargo run --release -p overseer-fm --example fm-tuner -- 104.5
 cargo run --release -p overseer-fm --example fm-tuner -- 104.5 recording.bin 105.1
 ```
 
-It shows the level, the carrier, the pilot, the deviation, the MPX power, RDS and the [signals above RDS](secondary-channels.md). A recording must have a length of more than 2 s. It also compares the values with the limits of the ITU and of Anatel. Refer to [FM limits](fm-limits.md).
+It shows the level, the carrier, the pilot, the deviation, the MPX power, the effect of [reflections](multipath.md), RDS and the [signals above RDS](secondary-channels.md). A recording must have a length of more than 2 s. It also compares the values with the limits of the ITU and of Anatel. Refer to [FM limits](fm-limits.md).
 
 ## Crystal error
 
@@ -95,5 +95,5 @@ All the processors give the same result for the same samples and the same filter
 
 - **Noise increases the peak deviation.** It is larger if the station is weak.
 - **A strong station at a distance of 200 kHz causes errors.** The filter removes signals only from 280 kHz.
-- **Multipath reception changes the signal.** The tuner does not find it and does not correct it.
+- **Multipath reception changes the signal.** The tuner does not correct it. A different part [finds it](multipath.md).
 - There was no comparison with a calibrated FM instrument, and no speed test on a Raspberry Pi.

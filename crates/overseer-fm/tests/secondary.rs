@@ -254,6 +254,7 @@ fn check_radio_path(level_db: f64, streams: &[Rds]) {
                 })
                 .collect(),
             rds,
+            echoes: vec![],
         }],
         seed: 9,
     };

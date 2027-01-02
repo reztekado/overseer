@@ -1,4 +1,4 @@
-<!-- en: 760f43e23b67317b -->
+<!-- en: 81bf040dc72d3059 -->
 # Sintonizador FM
 
 O sintonizador transforma as amostras de um receptor no sinal MPX de uma estação FM. O sinal MPX contém o áudio, o piloto, o sinal de diferença estéreo e o RDS. As medições de FM usam esse sinal. Consulte [Modulação FM](fm-modulation.md).
@@ -36,7 +36,7 @@ cargo run --release -p overseer-fm --example fm-tuner -- 104.5
 cargo run --release -p overseer-fm --example fm-tuner -- 104.5 recording.bin 105.1
 ```
 
-Ele mostra o nível, a portadora, o piloto, o desvio, a potência MPX, o RDS e os [sinais acima do RDS](secondary-channels.md). Uma gravação precisa ter mais de 2 s. Ele também compara os valores com os limites da UIT e da Anatel. Consulte [Limites de FM](fm-limits.md).
+Ele mostra o nível, a portadora, o piloto, o desvio, a potência MPX, o efeito das [reflexões](multipath.md), o RDS e os [sinais acima do RDS](secondary-channels.md). Uma gravação precisa ter mais de 2 s. Ele também compara os valores com os limites da UIT e da Anatel. Consulte [Limites de FM](fm-limits.md).
 
 ## Erro do cristal
 
@@ -96,5 +96,5 @@ Todos os processadores dão o mesmo resultado para as mesmas amostras e os mesmo
 
 - **O ruído aumenta o pico do desvio.** Ele é maior se a estação é fraca.
 - **Uma estação forte a 200 kHz de distância causa erros.** O filtro só remove os sinais a partir de 280 kHz.
-- **A recepção por vários caminhos (multipath) muda o sinal.** O sintonizador não a detecta e não a corrige.
+- **A recepção por vários caminhos (multipath) muda o sinal.** O sintonizador não a corrige. Outra parte [a detecta](multipath.md).
 - Não houve comparação com um instrumento FM calibrado, nem teste de velocidade em um Raspberry Pi.

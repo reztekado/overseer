@@ -14,16 +14,19 @@
 //! comes from the tolerance of the crystal.
 //!
 //! The program compares the values with the limits of the ITU and of Anatel.
-//! It cannot examine the reception. Use `--good-reception` only if the station is
-//! strong and has no reflections and no interference (Recommendation ITU-R
-//! SM.1268-5, Annex 2, § 2). Without it, the results that depend on the
-//! reception are "not sure".
+//! It examines the reflections, but it cannot examine the other conditions for the
+//! reception. Use `--good-reception` only if the station is strong and has no
+//! interference (Recommendation ITU-R SM.1268-5, Annex 2, § 2). Without it, or if
+//! the reflections are too strong, the results that depend on the reception are
+//! "not sure". If the program is not sure about the reflections, the option also
+//! confirms that they are weak.
 
 use std::error::Error;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use overseer_fm::modulation::{CARRIER_UNCERTAINTY_HZ, Meter, PILOT_UNCERTAINTY_HZ};
+use overseer_fm::multipath::{self, Curve, Multipath};
 use overseer_fm::rds::data::{Clock, Data, Decoder, content_type, programme_type};
 use overseer_fm::rds::frequencies::{Alternatives, Frequency};
 use overseer_fm::rds::{self, PilotPhase};
@@ -32,7 +35,7 @@ use overseer_fm::tuner::Tuner;
 use overseer_input::receiver::{
     CrystalError, Gap, Receiver, RecordedReceiver, RtlSdrReceiver, Samples, Settings, Wanted, queue,
 };
-use overseer_rules::{Interval, Verdict, anatel, itu};
+use overseer_rules::{Interval, Verdict, anatel, itu, itu::Reflections};
 
 const SAMPLE_RATE: f64 = 2.4e6;
 /// The centre of the received range is at this distance above the station.
@@ -40,6 +43,11 @@ const OFFSET_HZ: f64 = 600e3;
 /// The uncertainty of the pilot deviation: the tests have an error of 2 Hz, but
 /// there was no comparison with a calibrated instrument.
 const PILOT_DEVIATION_UNCERTAINTY_HZ: f64 = 100.0;
+/// The uncertainty of the AM depth and of the channel response in percent, and of
+/// the gradient in percent for each kHz. This is an estimate for the filters in
+/// the dongle: in the recordings of a real station, the sum of the effects of the
+/// dongle and of the reception was 0.7 % and 0.07 %/kHz.
+const LEVEL_UNCERTAINTY: [f64; 2] = [0.7, 0.07];
 
 fn main() -> ExitCode {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -53,7 +61,7 @@ fn main() -> ExitCode {
             eprintln!("Use: fm-tuner <station in MHz> [gain in dB] [seconds]");
             eprintln!("  or: fm-tuner <station in MHz> <file> <centre in MHz>");
             eprintln!("Measured error of the crystal: --ppm <error> <uncertainty>");
-            eprintln!("No reflections and no interference: --good-reception");
+            eprintln!("Strong station without interference: --good-reception");
             ExitCode::FAILURE
         }
     }
@@ -118,10 +126,11 @@ fn run(
     receiver.start(writer)?;
     let (mut mpx, mut level) = (Vec::new(), Level::default());
     let mut meter = Meter::new(tuner.sample_rate());
+    let mut multipath = multipath::Meter::new(tuner.sample_rate());
     let mut rds = rds::Receiver::new(tuner.sample_rate());
     let mut others = secondary::Receiver::new(tuner.sample_rate());
     let (mut decoder, mut has_rds) = (Decoder::new(station_hz), false);
-    let (mut time, mut gaps) = ([Duration::ZERO; 4], 0);
+    let (mut time, mut gaps) = ([Duration::ZERO; 5], 0);
     while level.samples as f64 / tuner.sample_rate() < seconds {
         let block = match reader.next(Duration::from_secs(3)) {
             Ok(block) => block.ok_or("the receiver gives no samples")?,
@@ -131,6 +140,7 @@ fn run(
             gaps += 1;
             tuner.restart(block.first_sample);
             meter.restart();
+            multipath.restart();
             rds.restart();
             others.restart();
         }
@@ -149,6 +159,9 @@ fn run(
             let start = Instant::now();
             others.process(&mpx);
             time[3] += start.elapsed();
+            let start = Instant::now();
+            multipath.process(tuner.station());
+            time[4] += start.elapsed();
             level.add(tuner.station(), tuner.scale());
         }
     }
@@ -173,17 +186,27 @@ fn run(
         ),
     }
     print(&meter, station_hz, crystal);
+    let reflections = multipath.result().map_or(Verdict::NotSure, reflections);
+    print_multipath(multipath.result());
+    let text = match reflections {
+        Verdict::Inside => "sufficiently weak",
+        Verdict::NotSure => "not sure",
+        Verdict::Outside => "TOO STRONG. Noise or a different station can also be the cause",
+    };
+    println!("  Reflections, ITU condition: {text}");
     print_rds(&rds, decoder.data(), crystal);
     let signals = others.signals(&rds);
     print_signals(signals.as_deref());
+    let good = good && reflections != Verdict::Outside;
     compare(&meter, &tuner, station_hz, crystal, good, has_rds);
     compare_secondary(&meter, &rds, has_rds, signals.as_deref(), good);
     println!(
-        "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms, RDS {:.1} ms, signals above RDS {:.1} ms. Gaps: {gaps}",
+        "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms, RDS {:.1} ms, signals above RDS {:.1} ms, multipath {:.1} ms. Gaps: {gaps}",
         time[0].as_secs_f64() * 1000.0 / length,
         time[1].as_secs_f64() * 1000.0 / length,
         time[2].as_secs_f64() * 1000.0 / length,
-        time[3].as_secs_f64() * 1000.0 / length
+        time[3].as_secs_f64() * 1000.0 / length,
+        time[4].as_secs_f64() * 1000.0 / length
     );
     Ok(())
 }
@@ -252,6 +275,50 @@ fn print(meter: &Meter, station_hz: f64, crystal: CrystalError) {
         }
         _ => println!("MPX power, 60 s: not sufficient time"),
     }
+}
+
+/// The effect of reflected waves.
+fn print_multipath(multipath: Option<Multipath>) {
+    println!();
+    let Some(result) = multipath else {
+        println!("Multipath: not sufficient time");
+        return;
+    };
+    println!(
+        "Multipath, mean of {} s: AM depth {:.1} %, of which noise can cause {:.1} %",
+        result.seconds, result.am_depth, result.noise
+    );
+    match result.curve {
+        Some(curve) => println!(
+            "  Channel response {:.1} %, gradient {:.2} %/kHz, from {:+.0} to {:+.0} kHz",
+            curve.response,
+            curve.gradient,
+            curve.range_hz[0] / 1e3,
+            curve.range_hz[1] / 1e3
+        ),
+        None => println!("  Channel response: not sufficient modulation"),
+    }
+}
+
+/// Compares the multipath reception with the condition of the ITU.
+fn reflections(result: Multipath) -> Verdict {
+    let [level, slope] = LEVEL_UNCERTAINTY;
+    let value = |value: fn(Curve) -> f64, uncertainty| {
+        let value = result.curve.map(value);
+        value.map_or(Interval::UNKNOWN, |x| Interval::new(x, uncertainty))
+    };
+    itu::reflections(&Reflections {
+        am_depth: Interval::range(
+            result.am_depth - result.noise - level,
+            result.am_depth + level,
+        ),
+        response: value(|curve| curve.response, level),
+        gradient: value(|curve| curve.gradient, slope),
+        width_hz: result
+            .curve
+            .map_or(0.0, |curve| curve.range_hz[1] - curve.range_hz[0]),
+        seconds: result.seconds as f64,
+    })
 }
 
 /// The measurements and the data of RDS.
