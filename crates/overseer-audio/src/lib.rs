@@ -8,6 +8,7 @@
 //! - [`Spectrum`] measures the spectrum of a stereo signal.
 //! - [`SpeechMeter`] measures how clear speech is, and its loudness. It needs
 //!   two trained networks from a file.
+//! - [`PunchMeter`] measures how strong the beats of the music feel.
 //!
 //! The functions get samples as `f64`, where 1.0 is full scale (0 dBFS). The
 //! source of the samples is not important. The results have no limits and no
@@ -19,16 +20,20 @@
 //! [`Meter::process`] and [`Spectrum::process`] do not reserve memory and do
 //! not wait, so a sound card callback can call them.
 
+mod biquad;
 mod error;
 mod k_weighting;
+mod last;
 mod loudness;
 mod meter;
+mod punch;
 mod spectrum;
 mod speech;
 mod stereo;
 
 pub use error::Error;
 pub use meter::{Channel, ChannelStep, ChannelSummary, Meter, Step, Summary};
+pub use punch::{Punch, PunchMeter};
 pub use spectrum::{Lines, Spectrum, Window};
 pub use speech::{Speech, SpeechMeter, SpeechNetworks};
 pub use stereo::Stereo;

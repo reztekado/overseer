@@ -17,7 +17,7 @@
 
 use std::error::Error;
 
-use overseer_audio::{Channel, Meter, Spectrum, SpeechMeter, SpeechNetworks, Window};
+use overseer_audio::{Channel, Meter, PunchMeter, Spectrum, SpeechMeter, SpeechNetworks, Window};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let path = std::env::args_os()
@@ -78,9 +78,30 @@ fn main() -> Result<(), Box<dyn Error>> {
     let bandwidth = spectrum.lines().and_then(|lines| lines.bandwidth(-110.0));
     print("Bandwidth, -110 dB/Hz", bandwidth, "Hz");
 
+    measure_punch(wav.rate, channels[0], channels[1.min(count - 1)])?;
     if let Some(networks) = std::env::args_os().nth(2) {
         let networks = SpeechNetworks::read(&std::fs::read(networks)?)?;
         measure_speech(&networks, wav.rate, channels[0], channels[1.min(count - 1)])?;
+    }
+    Ok(())
+}
+
+/// Shows the punch for each second.
+fn measure_punch(rate: u32, left: &[f64], right: &[f64]) -> Result<(), Box<dyn Error>> {
+    let mut meter = PunchMeter::new(rate)?;
+    println!("Punch of the last 7 s:");
+    let seconds = left.chunks(rate as usize).zip(right.chunks(rate as usize));
+    for (number, (left, right)) in seconds.enumerate() {
+        meter.process(left, right);
+        if let Some(punch) = meter.punch() {
+            println!(
+                "  {:>5} s: P95 {:.2} dB, P95M {:.2} %, mean {:.2} dB",
+                number + 1,
+                punch.p95,
+                punch.p95m.unwrap_or(f64::NAN),
+                punch.mean
+            );
+        }
     }
     Ok(())
 }

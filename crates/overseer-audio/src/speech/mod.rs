@@ -19,15 +19,14 @@ mod header;
 mod network;
 mod phones;
 
-use std::collections::VecDeque;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
-use overseer_dsp::lowpass::Lowpass;
 use overseer_dsp::resample::Resampler;
 
 use crate::error::{Error, check_sample_rate};
-use crate::k_weighting::{AUDIO_LIMIT, KWeighting};
+use crate::k_weighting::ChannelLoudness;
+use crate::last::Last;
 use crate::loudness::lufs;
 use crate::valid;
 use detector::{Detector, DetectorNetwork};
@@ -270,39 +269,6 @@ fn clarity(distance: f64) -> f64 {
     (100.0 * (distance - low) / (high - low)).clamp(0.0, 100.0)
 }
 
-/// The last values of a measurement.
-#[derive(Clone, Debug)]
-struct Last<T> {
-    values: VecDeque<T>,
-    capacity: usize,
-}
-
-impl<T: Copy> Last<T> {
-    fn new(capacity: usize) -> Self {
-        Self {
-            values: VecDeque::with_capacity(capacity),
-            capacity,
-        }
-    }
-
-    /// Adds a value. If there are too many, this removes the oldest value.
-    fn push(&mut self, value: T) {
-        if self.values.len() == self.capacity {
-            self.values.pop_front();
-        }
-        self.values.push_back(value);
-    }
-
-    fn clear(&mut self) {
-        self.values.clear();
-    }
-
-    /// The values, from the newest one to the oldest one.
-    fn newest(&self) -> impl Iterator<Item = T> {
-        self.values.iter().rev().copied()
-    }
-}
-
 /// The mean of the last 10 s, only from the parts with speech.
 #[derive(Clone, Debug)]
 struct SpeechMean {
@@ -318,10 +284,10 @@ impl SpeechMean {
     }
 
     fn mean(&self) -> Option<f64> {
-        let part = |seconds: usize| self.values.capacity * seconds / SECONDS;
+        let part = |seconds: usize| self.values.capacity() * seconds / SECONDS;
         let is_active = self.values.newest().take(part(HOLD)).flatten().count() > 0;
         // The oldest value is the first one, so that the sum is always the same.
-        let values = self.values.values.iter().flatten();
+        let values = self.values.oldest().flatten();
         let count = values.clone().count();
         let sum: f64 = values.sum();
         (is_active && count >= part(MIN_SPEECH)).then_some(sum / count as f64)
@@ -352,44 +318,6 @@ impl Moment {
             (self.phones[n] - other.phones[n]) * (self.logarithms[n] - other.logarithms[n])
         };
         f64::from((0..PHONES).map(term).sum::<f32>())
-    }
-}
-
-/// The weighted power of one channel, as in [`Meter`](crate::Meter).
-#[derive(Clone, Debug)]
-struct ChannelLoudness {
-    lowpass: Option<Lowpass>,
-    k_weighting: KWeighting,
-}
-
-impl ChannelLoudness {
-    fn new(sample_rate: u32) -> Self {
-        let rate = f64::from(sample_rate);
-        let divisor = (sample_rate / 48_000).max(1);
-        Self {
-            lowpass: (sample_rate > 48_000)
-                .then(|| Lowpass::new(AUDIO_LIMIT / rate, divisor as usize)),
-            k_weighting: KWeighting::new(rate / f64::from(divisor)),
-        }
-    }
-
-    fn restart(&mut self) {
-        if let Some(lowpass) = &mut self.lowpass {
-            lowpass.restart();
-        }
-        self.k_weighting.restart();
-    }
-
-    fn power(&mut self, samples: &[f64]) -> f64 {
-        let mut filtered = Vec::new();
-        let samples = match &mut self.lowpass {
-            Some(lowpass) => {
-                lowpass.process(samples, &mut filtered);
-                &filtered
-            }
-            None => samples,
-        };
-        self.k_weighting.energy(samples) / samples.len() as f64
     }
 }
 

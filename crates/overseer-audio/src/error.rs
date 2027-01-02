@@ -15,6 +15,8 @@ pub enum Error {
     Lines(usize),
     /// The speech meter cannot use this sample rate in Hz.
     SpeechSampleRate(u32),
+    /// The punch meter cannot use this sample rate in Hz.
+    PunchSampleRate(u32),
     /// The contents of the file with the speech networks are not correct.
     SpeechNetworks,
 }
@@ -33,6 +35,9 @@ impl fmt::Display for Error {
             ),
             Self::SpeechSampleRate(rate) => {
                 write!(f, "the speech meter cannot use the sample rate {rate} Hz")
+            }
+            Self::PunchSampleRate(rate) => {
+                write!(f, "the punch meter cannot use the sample rate {rate} Hz")
             }
             Self::SpeechNetworks => {
                 write!(f, "the file with the speech networks is not correct")
