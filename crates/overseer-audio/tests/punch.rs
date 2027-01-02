@@ -55,6 +55,26 @@ fn the_level_has_no_effect() {
     }
 }
 
+/// In the listening tests of the authors, the music was mono and had -23 LUFS.
+#[test]
+fn stereo_has_no_effect() {
+    let mono = samples(48_000, 12, beats(125.0, 0.003));
+    let side = samples(48_000, 12, |time| 0.3 * (TAU * 440.0 * time).sin());
+    let channel = |sign: f64| -> Vec<f64> {
+        let samples = mono.iter().zip(&side);
+        samples.map(|(mono, side)| mono + sign * side).collect()
+    };
+    let punch = |left: &[f64], right: &[f64]| {
+        let mut meter = PunchMeter::new(48_000).unwrap();
+        meter.process(left, right);
+        meter.punch().unwrap()
+    };
+    let expected = punch(&mono, &mono);
+    let stereo = punch(&channel(1.0), &channel(-1.0));
+    assert!((stereo.p95 - expected.p95).abs() < 1e-3, "{stereo:?}");
+    assert!((stereo.mean - expected.mean).abs() < 1e-3, "{stereo:?}");
+}
+
 #[test]
 fn block_sizes_and_a_restart_do_not_change_a_bit() {
     // At 22 050 Hz, the blocks have two different lengths.
