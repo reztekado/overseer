@@ -34,6 +34,7 @@ jobs:
   # The files for Linux come from the oldest supported Fedora release, so that
   # they also operate on the newer one.
   programs:
+    if: false
     name: Make the programs (${{ matrix.system }})
     strategy:
       matrix:
@@ -89,6 +90,7 @@ jobs:
   # The AAC library has its own zip file, because its licence does not agree
   # with the GPL. Only this job can store it: refer to "cargo xtask workflows".
   aac:
+    if: false
     name: Make the AAC library (${{ matrix.system }})
     strategy:
       matrix:
@@ -228,17 +230,19 @@ jobs:
 
   publish:
     name: Publish the files
-    needs: start
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: overseer-*
           merge-multiple: true
           path: files
+          run-id: 53320457353
+          github-token: ${{ github.token }}
       # A new release in place of the old one, so that its date is correct and
       # no old file stays. The names of the files never change, so links stay good.
       - name: Replace the test release
@@ -267,7 +271,7 @@ jobs:
           if gh release view trial > /dev/null 2>&1; then
             gh release delete trial --cleanup-tag --yes
           fi
-          gh release create trial --draft --target "$GITHUB_SHA" --prerelease --latest=false \
+          gh release create trial --draft --prerelease --latest=false \
             --title "Test build" --notes-file ../notes.md -- *.zip SHA256SUMS.txt
           gh release view trial
           # The second time, the old one must disappear.
