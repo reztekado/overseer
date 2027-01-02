@@ -219,11 +219,12 @@ jobs:
       - name: Test the ALSA connection
         if: matrix.container
         run: cargo xtask test-alsa
+      # Without a command, overseer waits until the user stops it.
       - name: Start the program
-        run: cargo run --locked
+        run: cargo run --locked -- measure sim:tone --time 10s
       - name: Make and start the final program
         if: github.ref == 'refs/heads/release'
-        run: cargo run --release --locked
+        run: cargo run --release --locked -- measure sim:tone --time 10s
       # Other persons can read the cache. This must not find anything, because
       # only the job "aac" compiles the decoder, on a different computer.
       - name: Make sure that there is no compiled AAC decoder

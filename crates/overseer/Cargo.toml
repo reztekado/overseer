@@ -8,5 +8,17 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+clap.workspace = true
+crossterm.workspace = true
+ctrlc.workspace = true
+jiff.workspace = true
+overseer-audio = { path = "../overseer-audio" }
+overseer-cpu = { path = "../overseer-cpu" }
+overseer-report = { path = "../overseer-report" }
+overseer-sim = { path = "../overseer-sim" }
+serde_json.workspace = true
+toml_edit.workspace = true
+
 [lints]
 workspace = true
