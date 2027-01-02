@@ -96,7 +96,8 @@ cargo run --release -p overseer-audio --example measure-wav -- file.wav speech/s
 - **There was no comparison with listeners.** The [scale](#the-scale) comes from calculated values.
 - **The value is not below 20 % if the only problem is noise or reverberation.** With more noise, the meter finds no speech, and there is no result. Only the level of the voice can make the value lower.
 - **Each voice has its own usual value.** With almost no noise (30 dB below the voice), the voices had 77 % to 100 %. Compare the same voice with different settings, and not two different voices.
-- **The network was trained for English.** The only Portuguese voice in the test had 77 % with almost no noise, which is the lowest value of the 14 voices. One voice does not show if this is usual for Portuguese.
+- **The value of clear Portuguese speech is too low.** The network was trained for English. In a long recording of a conversation in Portuguese, the parts with almost no noise had 65 % to 79 %, with a mean of 72 %. Eight other conversations with audio processing had a mean of 82 %. With strong noise (3 dB below the voice or more), the recording did not have this disadvantage.
+- **Audio processing decreases the value.** Very strong compression decreased the value of clear voices by approximately 13 points, and moderate compression by 3 to 4 points.
 - **Rap and some songs count as speech.**
 - The network knows the sound of the language only. It does not show if a listener knows the words.
 

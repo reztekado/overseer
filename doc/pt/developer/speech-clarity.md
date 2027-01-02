@@ -1,4 +1,4 @@
-<!-- en: 7c67c08fd0a5ac49 -->
+<!-- en: 994964e95827cf25 -->
 # Clareza da fala
 
 O `SpeechMeter`, no crate `overseer-audio`, mede a clareza da fala em relação a música, ruído e distorção, e também o loudness da fala. O valor é menor se a voz estiver muito mais baixa que o programa. É uma estimativa com escala própria. Não é uma norma, por isso não há resultado de aprovação ou reprovação.
@@ -97,7 +97,8 @@ cargo run --release -p overseer-audio --example measure-wav -- arquivo.wav speec
 - **Não houve comparação com ouvintes.** A [escala](#a-escala) vem de valores calculados.
 - **O valor não fica abaixo de 20 % se o único problema for ruído ou reverberação.** Com mais ruído, o medidor não encontra fala, e não há resultado. Somente o nível da voz pode diminuir mais o valor.
 - **Cada voz tem o seu próprio valor usual.** Quase sem ruído (30 dB abaixo da voz), as vozes tiveram de 77 % a 100 %. Compare a mesma voz com ajustes diferentes, e não duas vozes diferentes.
-- **A rede foi treinada para o inglês.** A única voz em português no teste teve 77 % quase sem ruído, que é o menor valor das 14 vozes. Uma voz não mostra se isso é usual para o português.
+- **O valor da fala clara em português é baixo demais.** A rede foi treinada para o inglês. Em uma gravação longa de uma conversa em português, as partes quase sem ruído tiveram de 65 % a 79 %, com média de 72 %. Oito outras conversas com processamento de áudio tiveram média de 82 %. Com ruído forte (3 dB abaixo da voz ou mais), a gravação não teve essa desvantagem.
+- **O processamento de áudio diminui o valor.** Uma compressão muito forte diminuiu o valor das vozes claras em aproximadamente 13 pontos, e uma compressão moderada em 3 a 4 pontos.
 - **Rap e algumas músicas contam como fala.**
 - A rede conhece somente os sons da língua. Ela não mostra se o ouvinte conhece as palavras.
 
