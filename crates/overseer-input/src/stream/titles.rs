@@ -11,6 +11,11 @@ use overseer_net::{Bytes, clean_text};
 /// A larger distance between two blocks is not usual. It shows an error.
 const LARGEST_INTERVAL: usize = 1 << 24;
 
+/// The largest entry of the tags that is a text, in bytes, and the largest number
+/// of entries.
+const LARGEST_TAG: usize = 4096;
+const MOST_TAGS: usize = 100;
+
 /// The data that the station sends about the current song.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Title {
@@ -19,7 +24,7 @@ pub struct Title {
     pub title: Option<String>,
     /// An address that belongs to the song.
     pub url: Option<String>,
-    /// The full text of the block. Some stations add more values.
+    /// All the values, also those that the station adds itself.
     pub text: String,
 }
 
@@ -33,6 +38,54 @@ impl Title {
             text: clean_text(block),
         }
     }
+
+    /// Reads the tags of an Ogg or FLAC stream (Vorbis comments). Gives `None`
+    /// if they are damaged.
+    pub(super) fn from_tags(data: &[u8]) -> Option<Self> {
+        // The name of the encoder program comes first.
+        let (_, data) = entry(data)?;
+        let (count, mut data) = data.split_first_chunk()?;
+        let count = u32::from_le_bytes(*count);
+        let (mut artists, mut titles, mut all) = (Vec::new(), Vec::new(), Vec::new());
+        for _ in 0..count {
+            let (entry, rest) = entry(data)?;
+            data = rest;
+            // Larger entries are usually pictures.
+            if entry.len() > LARGEST_TAG || all.len() == MOST_TAGS {
+                continue;
+            }
+            let text = clean_text(entry);
+            if let Some((name, value)) = text.split_once('=') {
+                if name.eq_ignore_ascii_case("ARTIST") {
+                    artists.push(value.to_owned());
+                } else if name.eq_ignore_ascii_case("TITLE") {
+                    titles.push(value.to_owned());
+                }
+            }
+            all.push(text);
+        }
+        artists.retain(|artist| !artist.is_empty());
+        let title = (!titles.is_empty()).then(|| {
+            let title = titles.join(", ");
+            if artists.is_empty() {
+                title
+            } else {
+                format!("{} - {title}", artists.join(", "))
+            }
+        });
+        Some(Self {
+            title,
+            url: None,
+            text: all.join("; "),
+        })
+    }
+}
+
+/// Divides the data into the first entry, which starts with its size, and the
+/// remaining data.
+fn entry(data: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (size, data) = data.split_first_chunk()?;
+    data.split_at_checked(u32::from_le_bytes(*size) as usize)
 }
 
 /// The value after this name. The value can contain the character `'`, and the
@@ -229,5 +282,37 @@ mod tests {
         let mut data = Bytes::from_static(b"abc");
         let part = Splitter::new(None).unwrap().next(&mut data);
         assert_eq!(part, Some(Part::Audio(Bytes::from_static(b"abc"))));
+    }
+
+    #[test]
+    fn reads_tags() {
+        let tags = |entries: &[&[u8]]| {
+            let mut data = vec![4, 0, 0, 0];
+            data.extend_from_slice(b"test");
+            data.extend((entries.len() as u32).to_le_bytes());
+            for entry in entries {
+                data.extend((entry.len() as u32).to_le_bytes());
+                data.extend_from_slice(entry);
+            }
+            data
+        };
+        let picture = [b"METADATA_BLOCK_PICTURE=".as_slice(), &[b'A'; 10_000]].concat();
+        let data = tags(&[
+            b"title=A = B",
+            &picture,
+            b"ARTIST=One",
+            b"artist=Two",
+            b"none",
+        ]);
+        let title = Title::from_tags(&data).unwrap();
+        assert_eq!(title.title.as_deref(), Some("One, Two - A = B"));
+        assert_eq!(title.text, "title=A = B; ARTIST=One; artist=Two; none");
+        for size in 0..data.len() {
+            assert_eq!(Title::from_tags(&data[..size]), None);
+        }
+        let empty = Title::from_tags(&tags(&[])).unwrap();
+        assert_eq!(empty, Title::default());
+        // A count that is not correct must not use much memory.
+        assert_eq!(Title::from_tags(&[0, 0, 0, 0, 255, 255, 255, 255]), None);
     }
 }

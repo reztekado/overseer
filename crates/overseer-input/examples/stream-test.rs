@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use overseer_aac_sys::{Library, Position};
 use overseer_audio::{Channel, Meter};
 use overseer_input::stream::{
-    Audio, Connection, Decoder, Delivery, Event, Item, Output, Reader, Settings, Wait,
+    Audio, Connection, Decoder, Delivery, Event, Item, Output, Reader, Settings, Title, Wait,
 };
 use overseer_net::Address;
 
@@ -93,6 +93,8 @@ fn open_library(path: &Path) -> Result<Library, Box<dyn Error>> {
 struct Section {
     sample_rate: u32,
     codec: &'static str,
+    /// The number of bits, if the codec has it.
+    bits: Option<u32>,
     meter: Meter,
     /// The samples of each channel.
     channels: Vec<Vec<f64>>,
@@ -110,14 +112,15 @@ impl Section {
         Ok(Self {
             sample_rate: audio.sample_rate,
             codec: audio.codec,
+            bits: audio.bits,
             meter: Meter::new(audio.sample_rate, &positions)?,
             channels: vec![Vec::new(); audio.channels],
         })
     }
 
     fn agrees_with(&self, audio: &Audio<'_>) -> bool {
-        (self.sample_rate, self.codec, self.channels.len())
-            == (audio.sample_rate, audio.codec, audio.channels)
+        (self.sample_rate, self.codec, self.bits, self.channels.len())
+            == (audio.sample_rate, audio.codec, audio.bits, audio.channels)
     }
 
     /// Measures the samples. Gives the last loudness.
@@ -140,8 +143,10 @@ impl Section {
         self.meter.restart();
         let summary = self.meter.summary();
         println!(
-            "Measured: {}, {} Hz, {} channels, {:.1} s",
+            "Measured: {}{}, {} Hz, {} channels, {:.1} s",
             self.codec,
+            self.bits
+                .map_or(String::new(), |bits| format!(" ({bits} bits)")),
             self.sample_rate,
             self.channels.len(),
             summary.samples as f64 / f64::from(self.sample_rate)
@@ -154,6 +159,15 @@ impl Section {
             let name = format!("True peak, channel {}", number + 1);
             show(&name, Some(channel.true_peak_db), "dBTP");
         }
+    }
+}
+
+/// Shows a new title. An empty text repeats the last title.
+fn show_title(last: &mut Option<String>, title: Title, time: f64) {
+    if !title.text.is_empty() && title.title != *last {
+        let text = title.title.as_deref().unwrap_or(&title.text);
+        println!("{time:8.2}  Title: {text}");
+        *last = title.title;
     }
 }
 
@@ -204,12 +218,7 @@ impl Station {
             }
             Event::Data(data) => self.decode(&data, item.at, time)?,
             Event::Title(title) => {
-                // An empty block repeats the last title.
-                if !title.text.is_empty() && title.title != self.title {
-                    let text = title.title.as_deref().unwrap_or(&title.text);
-                    println!("{time:8.2}  Title: {text}");
-                    self.title = title.title;
-                }
+                show_title(&mut self.title, title, time);
             }
             Event::UnknownBlock => println!("{time:8.2}  WARNING  Incorrect title data"),
             Event::Failed(fault, delay) => {
@@ -238,6 +247,7 @@ impl Station {
             section,
             not_measured,
             interrupted,
+            title: last_title,
             ..
         } = self;
         decoder.decode(data, |output| match output {
@@ -249,6 +259,7 @@ impl Station {
                     println!("{time:8.2}  WARNING  The server declares {declared}");
                 }
             }
+            Output::Title(title) => show_title(last_title, title, time),
             Output::NotDecoded(reason) => println!("{time:8.2}  Not measured: {reason}"),
             Output::Audio(audio) => {
                 seconds += audio.seconds();

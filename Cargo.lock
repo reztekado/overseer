@@ -209,6 +209,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
+name = "flac-sys"
+version = "0.0.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -520,6 +527,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
+name = "opus-sys"
+version = "0.0.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "overseer"
 version = "0.0.0"
 
@@ -580,7 +594,9 @@ dependencies = [
 name = "overseer-input"
 version = "0.0.0"
 dependencies = [
+ "flac-sys",
  "mpg123-sys",
+ "opus-sys",
  "overseer-aac-sys",
  "overseer-audio",
  "overseer-dsp",

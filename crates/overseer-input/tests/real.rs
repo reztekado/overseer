@@ -30,6 +30,7 @@ fn decode(decoder: &mut Decoder, data: &[u8]) -> Found {
     for part in data.chunks(1460) {
         decoder.decode(part, |output| match output {
             Output::Format(format) => assert_eq!(format, Format::Adts),
+            Output::Title(title) => panic!("{title:?}"),
             Output::NotDecoded(reason) => panic!("{reason}"),
             Output::Audio(audio) => {
                 found.frames += 1;

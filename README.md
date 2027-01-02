@@ -24,7 +24,7 @@ overseer is distributed in the hope that it will be useful, but WITHOUT ANY WARR
 
 ### Files from other persons
 
-overseer contains the source code of some C libraries, for example the MP3 decoder mpg123 (LGPL-2.1). The [list of the C libraries](native/README.md) shows their versions and licences. The text of each licence is in the folder `vendor` of the crate.
+overseer contains the source code of some C libraries, for example the MP3 decoder mpg123 (LGPL-2.1) and the decoders libFLAC and libopus (BSD-3-Clause). The [list of the C libraries](native/README.md) shows their versions and licences. The text of each licence is in the folder `vendor` of the crate.
 
 The folder [`speech/`](speech/README.md) contains trained networks with the licences Apache-2.0 and MIT. The test voice in [`crates/overseer-audio/tests/speech/`](crates/overseer-audio/tests/speech/README.md) has the licence CC BY 4.0.
 

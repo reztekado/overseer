@@ -1,4 +1,4 @@
-<!-- en: 114ff1b70758231a -->
+<!-- en: 3b688a72574fed3c -->
 # Streams da internet
 
 O overseer lê estações de servidores Icecast, Shoutcast e semelhantes. O HLS ainda não é aceito: o overseer reconhece um endereço HLS e informa isso.
@@ -18,7 +18,7 @@ As três últimas partes estão em `crates/overseer-input/src/stream.rs`.
 
 1. Abra um `Reader` para cada estação e chame `next` na thread que mede.
 2. Em `Connected`, chame `Decoder::connected`.
-3. Em `Data`, chame `Decoder::decode`. Ele informa o formato uma vez e depois entrega as amostras.
+3. Em `Data`, chame `Decoder::decode`. Ele informa o formato e depois entrega as amostras. Streams FLAC e Opus contêm os títulos nos dados de áudio, e o decodificador também os entrega.
 4. Não meça amostras com uma `interruption`. Antes das próximas amostras corretas, chame `restart` do medidor.
 5. Se a taxa de amostragem, o número de canais ou o codec mudar, inicie um novo medidor.
 6. Em `NotDecoded`, os resultados de áudio são "Não medido", e nunca Aprovado.
@@ -60,7 +60,9 @@ O formato vem dos dados. `Format::agrees_with` compara o formato com o tipo que 
 |---|---|
 | MP3 | Medido. Consulte [Decodificador MP3](mp3.md) |
 | AAC e HE-AAC com cabeçalhos ADTS ou LOAS | Medido, se o usuário tiver a [Biblioteca AAC](aac.md) |
-| MPEG layer II, FLAC, WebM, MP4, e Ogg com Opus, FLAC ou Vorbis | Reconhecido, mas ainda não aceito |
+| FLAC, com e sem Ogg | Medido. Consulte [Decodificadores FLAC e Opus](flac-opus.md) |
+| Opus em Ogg | Medido. Consulte [Decodificadores FLAC e Opus](flac-opus.md) |
+| MPEG layer II, WebM, MP4, e Ogg com Vorbis | Reconhecido, mas ainda não aceito |
 
 ## Perdas
 
@@ -106,6 +108,6 @@ cargo run --release -p overseer-input --example stream-test -- <endereço> [--ti
 
 Ele mostra a conexão, os títulos, as falhas e o loudness. Não adicione gravações de estações reais ao repositório.
 
-Em 2027-01-02, lemos 8 streams de 6 estações com este programa, por meio de um proxy: MP3 em 24, 44,1 e 48 kHz, AAC-LC, HE-AAC v2 e FLAC. Em 34 s de uma estação MP3, o loudness integrado e o true peak concordam com o FFmpeg em até 0,1 dB.
+Em 2027-01-02, lemos 8 streams de 6 estações com este programa, por meio de um proxy: MP3 em 24, 44,1 e 48 kHz, AAC-LC, HE-AAC v2 e FLAC. Em 34 s de uma estação MP3, o loudness integrado e o true peak concordam com o FFmpeg em até 0,1 dB. Depois da adição do FLAC e do Opus, lemos 9 streams de 7 estações: 3 com Opus, 5 com FLAC em Ogg e 1 com FLAC sem contêiner.
 
 Estes testes ainda não foram feitos: um servidor Shoutcast antigo real, xHE-AAC em um stream, operação por muitas horas e um Raspberry Pi.
