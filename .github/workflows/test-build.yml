@@ -197,8 +197,9 @@ jobs:
         env:
           SYSTEM: ${{ matrix.system }}
         run: |
-          unzip -q "overseer-test-$SYSTEM.zip"
-          unzip -q "overseer-aac-$SYSTEM.zip"
+          for file in *.zip; do
+            if [ "$RUNNER_OS" = Windows ]; then 7z x "$file"; else unzip -q "$file"; fi
+          done
           cd "overseer-test-$SYSTEM"
           ls -l
           # The programs must not contain the AAC library.
