@@ -25,6 +25,8 @@ allow = [
     "MIT",
     # Some crates of the network
     "Apache-2.0",
+    # Some crates of the network.
+    # flac-sys and opus-sys: the decoders libFLAC and libopus
     "BSD-3-Clause",
     # libloading: opens the libraries of JACK, ALSA and AAC.
     # rustls-webpki and untrusted: examine the certificates of web servers
@@ -56,7 +58,9 @@ allow-wildcard-paths = true
 allow = [
     # The crates of overseer
     "ffmpeg-sys",
+    "flac-sys",
     "mpg123-sys",
+    "opus-sys",
     "overseer",
     "overseer-aac-sys",
     "overseer-alsa-sys",

@@ -139,6 +139,7 @@ fn removes_the_titles_without_damage() {
                     result.extend_from_slice(audio.samples);
                 }
                 Output::Audio(_) => {}
+                Output::Title(title) => panic!("{title:?}"),
                 Output::NotDecoded(reason) => panic!("{reason}"),
             }),
             Event::Title(title) if title.text.is_empty() => {}
@@ -392,10 +393,10 @@ fn tells_which_audio_it_cannot_decode() {
             NotDecoded::NoAacLibrary,
         ),
         (
-            b"fLaC",
-            "audio/flac",
-            Format::Flac,
-            NotDecoded::Format(Format::Flac),
+            b"\0\0\0\x18ftypM4A ",
+            "audio/mp4",
+            Format::Mp4,
+            NotDecoded::Format(Format::Mp4),
         ),
         (
             &noise,

@@ -16,14 +16,17 @@
 
 mod decoder;
 mod delivery;
+mod flac;
 mod format;
 mod frames;
+mod ogg;
+mod opus;
 mod playlist;
 mod reader;
 mod titles;
 
 pub use crate::mp3::Interruption;
-pub use decoder::{Audio, Decoder, NotDecoded, Output};
+pub use decoder::{Audio, Decoder, NotDecoded, Output, Position};
 pub use delivery::Delivery;
 pub use format::Format;
 pub use reader::{Connection, Event, Fault, Item, Reader, Settings, Station, Wait};

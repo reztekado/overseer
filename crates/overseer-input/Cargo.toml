@@ -13,7 +13,9 @@ publish.workspace = true
 simulated = ["rtlsdr-sys/simulated"]
 
 [dependencies]
+flac-sys = { path = "../flac-sys" }
 mpg123-sys = { path = "../mpg123-sys" }
+opus-sys = { path = "../opus-sys" }
 overseer-aac-sys = { path = "../overseer-aac-sys" }
 overseer-net = { path = "../overseer-net" }
 rtlsdr-sys = { path = "../rtlsdr-sys" }

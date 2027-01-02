@@ -7,6 +7,7 @@
 
 use std::fmt;
 
+use super::flac;
 use super::playlist::media_type;
 use crate::mp3;
 
@@ -79,6 +80,9 @@ impl Format {
                 0xff if chain(data, layer_3) == Some(true) => Some(Self::Mp3),
                 0xff if chain(data, layer_2) == Some(true) => Some(Self::Mp2),
                 0x56 if chain(data, loas) == Some(true) => Some(Self::Loas),
+                0xff if flac::is_frame(data) == Some(true) => Some(Self::Flac),
+                // The start of a FLAC stream can come after a tag.
+                b'f' if data.starts_with(b"fLaC") => Some(Self::Flac),
                 b'O' => Self::find_ogg(data),
                 _ => None,
             }
@@ -109,7 +113,12 @@ impl Format {
         if first && packet.len() < 8 {
             return None;
         }
-        Some(if packet.starts_with(b"OpusHead") {
+        Some(Self::ogg_codec(packet))
+    }
+
+    /// The format of an Ogg stream with this first packet.
+    pub(super) fn ogg_codec(packet: &[u8]) -> Self {
+        if packet.starts_with(b"OpusHead") {
             Self::OggOpus
         } else if packet.starts_with(b"\x7fFLAC") {
             Self::OggFlac
@@ -117,7 +126,7 @@ impl Format {
             Self::OggVorbis
         } else {
             Self::Ogg
-        })
+        }
     }
 
     /// True if the server declared a correct type for this format. Without a
@@ -147,7 +156,7 @@ impl Format {
 
     /// The format that the server declares, if overseer can decode it.
     pub(super) fn declared(declared: &str) -> Option<Self> {
-        [Self::Mp3, Self::Adts]
+        [Self::Mp3, Self::Adts, Self::Flac]
             .into_iter()
             .find(|format| format.agrees_with(Some(declared)) == Some(true))
     }

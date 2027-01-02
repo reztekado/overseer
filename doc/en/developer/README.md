@@ -59,7 +59,7 @@ You can also do one check at a time:
 | `crates/overseer-audio` | Loudness, true peak, levels, stereo and spectrum. Refer to [Audio measurements](audio-measurements.md), [Speech clarity](speech-clarity.md) and [Punch](punch.md) |
 | `crates/overseer-fm` | MPX, pilot, stereo and RDS. Refer to [FM tuner](fm-tuner.md), [FM modulation](fm-modulation.md), [RDS receiver](rds.md), [Secondary channels](secondary-channels.md) and [Multipath reception](multipath.md) |
 | `crates/overseer-rules` | The limits, and the comparison of the measurements with them. Refer to [FM limits](fm-limits.md) |
-| `crates/overseer-input` | Streams, files and receivers. Refer to [Internet streams](streams.md) and [MP3 decoder](mp3.md) |
+| `crates/overseer-input` | Streams, files and receivers. Refer to [Internet streams](streams.md), [MP3 decoder](mp3.md) and [FLAC and Opus decoders](flac-opus.md) |
 | `crates/overseer-net` | Network connections. Refer to [Internet streams](streams.md) |
 | `crates/overseer-sound` | Sound cards. Refer to [Sound cards](sound-cards.md) |
 | `crates/overseer-report` | JSON and PDF reports |
