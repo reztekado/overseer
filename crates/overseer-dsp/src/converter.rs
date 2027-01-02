@@ -102,6 +102,7 @@ mod tests {
                 carrier_hz: 104.456_789e6,
                 level_db,
                 tones: vec![],
+                rds: None,
             }],
             seed: 3,
         };

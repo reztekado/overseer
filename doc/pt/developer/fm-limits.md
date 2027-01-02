@@ -1,4 +1,4 @@
-<!-- en: 04386aaf0ed2e29b -->
+<!-- en: 68960fbb686f2272 -->
 # Limites de FM
 
 O `crates/overseer-rules` compara as [medições de FM](fm-modulation.md) com os limites da UIT e da Anatel. Os dois resultados são separados, porque uma estação pode cumprir um e não cumprir o outro.
@@ -29,7 +29,7 @@ O programa não conhece a potência da estação. Por isso, para a UIT, um erro 
 
 - Um pico é frequente se ocorre mais de 15 vezes em um minuto. A Anatel permite picos raros acima do limite.
 - O limite de 110 % (82,5 kHz) vale somente se a estação tem estéreo e um canal secundário de 53 a 99 kHz, por exemplo RDS. A UIT não tem essa exceção.
-- O overseer ainda não detecta o RDS. Por isso, para uma estação estéreo, um valor entre 75 kHz e 82,5 kHz é `NotSure`.
+- O overseer [detecta o RDS](rds.md), mas não os outros canais secundários. Por isso, para uma estação estéreo sem RDS, um valor entre 75 kHz e 82,5 kHz é `NotSure`.
 - O ato não dá um método nem um tempo mínimo. O resultado vale somente para o tempo da medição.
 
 ## Qual ato da Anatel se aplica
@@ -61,7 +61,7 @@ Para a UIT, use 900 s ou mais. O desvio da Anatel precisa de 61 s ou mais.
 
 ## Limites para medições futuras
 
-O código não contém estes limites, porque as suas medições ainda não existem. Todos os itens estão no Anexo I do Ato nº 8104/2022, exceto onde indicado.
+O código não contém estes limites, porque as suas medições ainda não existem. O RDS é diferente: o overseer o mede, mas usa a norma IEC 62106 para o RDS. Todos os itens estão no Anexo I do Ato nº 8104/2022, exceto onde indicado.
 
 | Medição | Limite da Anatel | Item |
 |---|---|---|

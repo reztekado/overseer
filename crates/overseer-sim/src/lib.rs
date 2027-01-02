@@ -4,3 +4,4 @@
 
 pub mod audio;
 pub mod radio;
+pub mod rds;
