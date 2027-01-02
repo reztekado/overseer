@@ -2,7 +2,7 @@
 
 The tuner changes the samples of a receiver into the MPX signal of one FM station. The MPX signal contains the audio, the pilot, the stereo difference signal and RDS. The FM measurements use it. Refer to [FM modulation](fm-modulation.md).
 
-The code is in `crates/overseer-fm`. For RDS, refer to [RDS receiver](rds.md). The stereo decoder does not exist yet.
+The code is in `crates/overseer-fm`. For RDS, refer to [RDS receiver](rds.md). For the audio, refer to [Stereo decoder](fm-stereo.md).
 
 ## Steps
 
@@ -35,7 +35,7 @@ cargo run --release -p overseer-fm --example fm-tuner -- 104.5
 cargo run --release -p overseer-fm --example fm-tuner -- 104.5 recording.bin 105.1
 ```
 
-It shows the level, the carrier, the pilot, the deviation, the MPX power, the effect of [reflections](multipath.md), RDS and the [signals above RDS](secondary-channels.md). A recording must have a length of more than 2 s. It also compares the values with the limits of the ITU and of Anatel. Refer to [FM limits](fm-limits.md).
+It shows the level, the carrier, the pilot, the deviation, the MPX power, the effect of [reflections](multipath.md), the levels of the [audio](fm-stereo.md), RDS and the [signals above RDS](secondary-channels.md). A recording must have a length of more than 2 s. It also compares the values with the limits of the ITU and of Anatel. Refer to [FM limits](fm-limits.md).
 
 ## Crystal error
 
