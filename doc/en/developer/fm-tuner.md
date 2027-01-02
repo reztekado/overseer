@@ -1,8 +1,8 @@
 # FM tuner
 
-The tuner changes the samples of a receiver into the MPX signal of one FM station. The MPX signal contains the audio, the pilot, the stereo difference signal and RDS. All the FM measurements will use it.
+The tuner changes the samples of a receiver into the MPX signal of one FM station. The MPX signal contains the audio, the pilot, the stereo difference signal and RDS. The FM measurements use it. Refer to [FM modulation](fm-modulation.md).
 
-The code is in `crates/overseer-fm`. The stereo decoder, the RDS decoder and the measurements do not exist yet.
+The code is in `crates/overseer-fm`. The stereo decoder and the RDS decoder do not exist yet.
 
 ## Steps
 
@@ -35,7 +35,7 @@ cargo run --release -p overseer-fm --example fm-tuner -- 104.5
 cargo run --release -p overseer-fm --example fm-tuner -- 104.5 recording.bin 105.1
 ```
 
-It shows the level, the carrier, the largest deviation, the pilot and the MPX power. These values are only for information.
+It shows the level, the carrier, the pilot, the deviation and the MPX power. A recording must have a length of more than 2 s. These values are only for information.
 
 ## Accuracy
 
