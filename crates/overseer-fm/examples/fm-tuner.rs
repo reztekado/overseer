@@ -2,7 +2,7 @@
 
 //! A test of the FM tuner, the modulation meter and the RDS receiver, with a real
 //! RTL-SDR dongle or with a recording of the program `rtl_sdr`. It also finds the
-//! signals above RDS. It writes no files.
+//! signals above RDS. It writes no files, except the audio if you ask for it.
 //!
 //! ```text
 //! fm-tuner <station in MHz> [gain in dB] [seconds]
@@ -13,6 +13,10 @@
 //! example `--ppm -2.66 0.26`. Without it, the uncertainty of the frequencies
 //! comes from the tolerance of the crystal.
 //!
+//! `--audio <file>` writes the audio of the station into a new WAV file, with 32-bit
+//! floating-point numbers. `--de-emphasis <0, 50 or 75>` selects the time constant
+//! in µs. Without it, the program uses 50 µs.
+//!
 //! The program compares the values with the limits of the ITU and of Anatel.
 //! It examines the reflections, but it cannot examine the other conditions for the
 //! reception. Use `--good-reception` only if the station is strong and has no
@@ -22,6 +26,8 @@
 //! confirms that they are weak.
 
 use std::error::Error;
+use std::fs::File;
+use std::io::{self, BufWriter, Seek, SeekFrom, Write};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -31,6 +37,7 @@ use overseer_fm::rds::data::{Clock, Data, Decoder, content_type, programme_type}
 use overseer_fm::rds::frequencies::{Alternatives, Frequency};
 use overseer_fm::rds::{self, PilotPhase};
 use overseer_fm::secondary::{self, Kind, Signal};
+use overseer_fm::stereo::{self, Deemphasis};
 use overseer_fm::tuner::Tuner;
 use overseer_input::receiver::{
     CrystalError, Gap, Receiver, RecordedReceiver, RtlSdrReceiver, Samples, Settings, Wanted, queue,
@@ -54,13 +61,18 @@ fn main() -> ExitCode {
     let length = arguments.len();
     arguments.retain(|x| x != "--good-reception");
     let good = arguments.len() < length;
-    match measured_error(&mut arguments).and_then(|crystal| run(&arguments, crystal, good)) {
+    let result = measured_error(&mut arguments).and_then(|crystal| {
+        let audio = audio(&mut arguments)?;
+        run(&arguments, crystal, good, audio)
+    });
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("ERROR: {error}");
             eprintln!("Use: fm-tuner <station in MHz> [gain in dB] [seconds]");
             eprintln!("  or: fm-tuner <station in MHz> <file> <centre in MHz>");
             eprintln!("Measured error of the crystal: --ppm <error> <uncertainty>");
+            eprintln!("Audio of the station: --audio <new WAV file> --de-emphasis <0, 50 or 75>");
             eprintln!("Strong station without interference: --good-reception");
             ExitCode::FAILURE
         }
@@ -80,10 +92,33 @@ fn measured_error(arguments: &mut Vec<String>) -> Result<Option<CrystalError>, B
     Ok(Some(crystal))
 }
 
+/// Takes the options for the audio out of the arguments.
+fn audio(arguments: &mut Vec<String>) -> Result<(Deemphasis, Option<Wav>), Box<dyn Error>> {
+    let mut option = |name: &str| -> Result<Option<String>, String> {
+        let Some(start) = arguments.iter().position(|x| x == name) else {
+            return Ok(None);
+        };
+        if arguments.len() < start + 2 {
+            return Err(format!("{name} needs a value"));
+        }
+        Ok(arguments.drain(start..start + 2).next_back())
+    };
+    let deemphasis = match option("--de-emphasis")?.as_deref() {
+        Some("0") => Deemphasis::None,
+        None | Some("50") => Deemphasis::Us50,
+        Some("75") => Deemphasis::Us75,
+        Some(_) => return Err("the de-emphasis must be 0, 50 or 75".into()),
+    };
+    let file = option("--audio")?;
+    let wav = file.map(|path| Wav::new(&path).map_err(|error| format!("{path}: {error}")));
+    Ok((deemphasis, wav.transpose()?))
+}
+
 fn run(
     arguments: &[String],
     measured: Option<CrystalError>,
     good: bool,
+    (deemphasis, mut wav): (Deemphasis, Option<Wav>),
 ) -> Result<(), Box<dyn Error>> {
     let number = |n: usize, other: f64| arguments.get(n).map_or(Ok(other), |x| x.parse::<f64>());
     let station_hz = arguments
@@ -130,7 +165,9 @@ fn run(
     let mut rds = rds::Receiver::new(tuner.sample_rate());
     let mut others = secondary::Receiver::new(tuner.sample_rate());
     let (mut decoder, mut has_rds) = (Decoder::new(station_hz), false);
-    let (mut time, mut gaps) = ([Duration::ZERO; 5], 0);
+    let mut stereo = stereo::Decoder::new(tuner.sample_rate(), deemphasis);
+    let (mut left, mut right, mut sound) = (Vec::new(), Vec::new(), Sound::default());
+    let (mut time, mut gaps) = ([Duration::ZERO; 6], 0);
     while level.samples as f64 / tuner.sample_rate() < seconds {
         let block = match reader.next(Duration::from_secs(3)) {
             Ok(block) => block.ok_or("the receiver gives no samples")?,
@@ -143,6 +180,7 @@ fn run(
             multipath.restart();
             rds.restart();
             others.restart();
+            stereo.restart();
         }
         if let Samples::U8(bytes) = block.samples() {
             let start = Instant::now();
@@ -162,6 +200,15 @@ fn run(
             let start = Instant::now();
             multipath.process(tuner.station());
             time[4] += start.elapsed();
+            let start = Instant::now();
+            left.clear();
+            right.clear();
+            stereo.process(&mpx, &mut left, &mut right);
+            time[5] += start.elapsed();
+            sound.add(&left, &right);
+            if let Some(wav) = &mut wav {
+                wav.add(&left, &right)?;
+            }
             level.add(tuner.station(), tuner.scale());
         }
     }
@@ -186,6 +233,10 @@ fn run(
         ),
     }
     print(&meter, station_hz, crystal);
+    sound.print(stereo.is_stereo(), deemphasis);
+    if let Some(wav) = wav {
+        wav.finish()?;
+    }
     let reflections = multipath.result().map_or(Verdict::NotSure, reflections);
     print_multipath(multipath.result());
     let text = match reflections {
@@ -201,12 +252,13 @@ fn run(
     compare(&meter, &tuner, station_hz, crystal, good, has_rds);
     compare_secondary(&meter, &rds, has_rds, signals.as_deref(), good);
     println!(
-        "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms, RDS {:.1} ms, signals above RDS {:.1} ms, multipath {:.1} ms. Gaps: {gaps}",
+        "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms, RDS {:.1} ms, signals above RDS {:.1} ms, multipath {:.1} ms, audio {:.1} ms. Gaps: {gaps}",
         time[0].as_secs_f64() * 1000.0 / length,
         time[1].as_secs_f64() * 1000.0 / length,
         time[2].as_secs_f64() * 1000.0 / length,
         time[3].as_secs_f64() * 1000.0 / length,
-        time[4].as_secs_f64() * 1000.0 / length
+        time[4].as_secs_f64() * 1000.0 / length,
+        time[5].as_secs_f64() * 1000.0 / length
     );
     Ok(())
 }
@@ -224,6 +276,98 @@ impl Level {
             self.power += (f64::from(*i) * scale).powi(2) + (f64::from(*q) * scale).powi(2);
         }
         self.samples += station.len() as u64;
+    }
+}
+
+/// The levels of the audio: the sum of the squares and the largest value in the left
+/// and in the right channel.
+#[derive(Default)]
+struct Sound {
+    channels: [(f64, f64); 2],
+    samples: usize,
+}
+
+impl Sound {
+    fn add(&mut self, left: &[f64], right: &[f64]) {
+        for ((squares, peak), samples) in self.channels.iter_mut().zip([left, right]) {
+            for x in samples {
+                *squares += x * x;
+                *peak = peak.max(x.abs());
+            }
+        }
+        self.samples += left.len();
+    }
+
+    fn print(&self, is_stereo: bool, deemphasis: Deemphasis) {
+        if self.samples == 0 {
+            println!("Audio: not sufficient time");
+            return;
+        }
+        let [left, right] = self.channels.map(|(squares, peak)| {
+            let rms = 10.0 * (squares / self.samples as f64).log10();
+            format!("{rms:.1} dB rms, peak {:.1} dB", 20.0 * peak.log10())
+        });
+        println!(
+            "Audio: {}, de-emphasis {:.0} µs, 0 dB is 75 kHz",
+            if is_stereo { "stereo" } else { "mono" },
+            deemphasis.seconds() * 1e6
+        );
+        println!("  Left: {left}. Right: {right}");
+    }
+}
+
+/// A WAV file with two channels, 48 kHz and 32-bit floating-point numbers.
+struct Wav {
+    file: BufWriter<File>,
+    /// The length of the samples in bytes.
+    length: u32,
+}
+
+impl Wav {
+    /// Makes a new file. It never changes a file that exists.
+    fn new(path: &str) -> io::Result<Self> {
+        let mut wav = Self {
+            file: BufWriter::new(File::create_new(path)?),
+            length: 0,
+        };
+        wav.header()?;
+        Ok(wav)
+    }
+
+    fn header(&mut self) -> io::Result<()> {
+        const RATE: u32 = 48_000;
+        self.file.write_all(b"RIFF")?;
+        self.file.write_all(&(self.length + 36).to_le_bytes())?;
+        self.file.write_all(b"WAVEfmt ")?;
+        self.file.write_all(&16_u32.to_le_bytes())?;
+        // Floating-point numbers, two channels
+        self.file.write_all(&[3, 0, 2, 0])?;
+        self.file.write_all(&RATE.to_le_bytes())?;
+        self.file.write_all(&(RATE * 8).to_le_bytes())?;
+        // 8 bytes for the two channels, 32 bits for each one
+        self.file.write_all(&[8, 0, 32, 0])?;
+        self.file.write_all(b"data")?;
+        self.file.write_all(&self.length.to_le_bytes())
+    }
+
+    fn add(&mut self, left: &[f64], right: &[f64]) -> Result<(), Box<dyn Error>> {
+        let bytes = u32::try_from(left.len() * 8)?;
+        self.length = self
+            .length
+            .checked_add(bytes)
+            .filter(|length| *length < u32::MAX - 36)
+            .ok_or("the WAV file is too long")?;
+        for sample in left.iter().zip(right).flat_map(|(l, r)| [*l, *r]) {
+            self.file.write_all(&(sample as f32).to_le_bytes())?;
+        }
+        Ok(())
+    }
+
+    /// Writes the correct length.
+    fn finish(mut self) -> io::Result<()> {
+        self.file.seek(SeekFrom::Start(0))?;
+        self.header()?;
+        self.file.flush()
     }
 }
 
