@@ -56,7 +56,7 @@ You can also do one check at a time:
 | `crates/overseer-cpu` | Selects the best processor instructions when the program starts |
 | `crates/overseer-dsp` | Filters, spectrum and resampling |
 | `crates/overseer-audio` | Loudness, true peak, levels, stereo and spectrum. Refer to [Audio measurements](audio-measurements.md), [Speech clarity](speech-clarity.md) and [Punch](punch.md) |
-| `crates/overseer-fm` | MPX, pilot, stereo and RDS. Refer to [FM tuner](fm-tuner.md), [FM modulation](fm-modulation.md) and [RDS receiver](rds.md) |
+| `crates/overseer-fm` | MPX, pilot, stereo and RDS. Refer to [FM tuner](fm-tuner.md), [FM modulation](fm-modulation.md), [RDS receiver](rds.md) and [Secondary channels](secondary-channels.md) |
 | `crates/overseer-rules` | The limits, and the comparison of the measurements with them. Refer to [FM limits](fm-limits.md) |
 | `crates/overseer-input` | Streams, files and receivers |
 | `crates/overseer-sound` | Sound cards. Refer to [Sound cards](sound-cards.md) |

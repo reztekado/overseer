@@ -30,8 +30,9 @@ pub struct Station {
     pub level_db: f64,
     /// The multiplex signal. A station without tones is a clean carrier.
     pub tones: Vec<Tone>,
-    /// The RDS signal. It is also a part of the multiplex signal.
-    pub rds: Option<Rds>,
+    /// The RDS signal, and the other streams of RDS2. They are also a part of the
+    /// multiplex signal.
+    pub rds: Vec<Rds>,
 }
 
 /// A receiver, its errors, and the stations that it receives.
@@ -76,7 +77,11 @@ impl Radio {
                             (index, Turn::new(tone.frequency_hz / rate))
                         })
                         .collect(),
-                    rds: station.rds.as_ref().map(|rds| RdsPhase::new(rds, rate)),
+                    rds: station
+                        .rds
+                        .iter()
+                        .map(|rds| RdsPhase::new(rds, rate))
+                        .collect(),
                 })
                 .collect(),
             noise_steps: self.noise_steps,
@@ -106,7 +111,7 @@ struct StationState {
     carrier: Turn,
     /// The modulation index and the phase of each tone.
     tones: Vec<(f64, Turn)>,
-    rds: Option<RdsPhase>,
+    rds: Vec<RdsPhase>,
 }
 
 /// The sum of the RDS signal. It has the phase of the carrier that this signal
@@ -149,7 +154,7 @@ impl RadioSamples {
                 // The integral of a deviation of cos(x) is sin(x).
                 phase += *index * tone.next().sin();
             }
-            if let Some(rds) = &mut station.rds {
+            for rds in &mut station.rds {
                 phase += rds.next();
             }
             let (sin, cos) = phase.sin_cos();
@@ -281,7 +286,7 @@ mod tests {
             carrier_hz: 104.5e6,
             level_db,
             tones,
-            rds: None,
+            rds: vec![],
         }
     }
 

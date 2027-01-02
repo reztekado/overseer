@@ -23,8 +23,12 @@ pub struct Rds {
     /// are not more than 2 % higher.
     pub deviation_hz: f64,
     /// The frequency of the suppressed subcarrier in Hz. It is usually 57 000.
-    /// The bit rate is this frequency divided by 48.
     pub subcarrier_hz: f64,
+    /// The number of periods of the subcarrier in one bit: 48 for 57 kHz, and
+    /// more for the upper subcarriers of RDS2. Refer to [`Rds::upper`].
+    pub periods: f64,
+    /// The symbols are late by this part of a bit.
+    pub delay: f64,
     /// The phase of the subcarrier at the start, in degrees. A pilot of
     /// [`Tone`](crate::radio::Tone) has the phase 0.
     pub phase_degrees: f64,
@@ -32,12 +36,46 @@ pub struct Rds {
     pub bits: Vec<bool>,
 }
 
-/// The bits of some groups: for each block, 16 bits of data and the checkword.
+impl Rds {
+    /// A data stream of RDS2, with the number 1, 2 or 3. It has the bit rate of a
+    /// stream at 57 kHz, and its own subcarrier and delay.
+    ///
+    /// # Panics
+    ///
+    /// If there is no stream with this number.
+    #[must_use]
+    pub fn upper(stream: usize, deviation_hz: f64, bits: Vec<bool>) -> Self {
+        assert!((1..=3).contains(&stream), "the stream does not exist");
+        let subcarrier_hz = [66.5e3, 71.25e3, 76e3][stream - 1];
+        Self {
+            deviation_hz,
+            subcarrier_hz,
+            periods: subcarrier_hz / 1187.5,
+            delay: [0.5, 0.25, 0.75][stream - 1],
+            phase_degrees: 0.0,
+            bits,
+        }
+    }
+}
+
+/// The bits of some groups of the types A and B: for each block, 16 bits of data
+/// and the checkword.
 #[must_use]
 pub fn bits(groups: &[[u16; 4]]) -> Vec<bool> {
+    encode(groups, |group| group[1] & 0x0800 != 0)
+}
+
+/// The bits of some groups of the type C, for the upper streams of RDS2. The block
+/// 2 contains only data, and does not change the offset of the block 3.
+#[must_use]
+pub fn bits_type_c(groups: &[[u16; 4]]) -> Vec<bool> {
+    encode(groups, |_| false)
+}
+
+fn encode(groups: &[[u16; 4]], is_version_b: fn(&[u16; 4]) -> bool) -> Vec<bool> {
     let mut bits = Vec::new();
     for group in groups {
-        let version_b = group[1] & 0x0800 != 0;
+        let version_b = is_version_b(group);
         let offsets = [0, 1, if version_b { 3 } else { 2 }, 4].map(|n: usize| OFFSETS[n]);
         for (data, offset) in group.iter().zip(offsets) {
             let word = u32::from(*data) << 10 | (checkword(*data) ^ offset);
@@ -93,7 +131,7 @@ impl RdsSamples {
                 rds.subcarrier_hz / sample_rate,
                 rds.phase_degrees / 360.0,
             ),
-            clock: Turn::with_phase(rds.subcarrier_hz / 48.0 / sample_rate, 0.0),
+            clock: Turn::with_phase(rds.subcarrier_hz / rds.periods / sample_rate, -rds.delay),
             bits: rds.bits.clone(),
             next_bit: 0,
             symbols: [1.0; 2 * REACH],
@@ -178,6 +216,8 @@ mod tests {
             let rds = Rds {
                 deviation_hz: 2000.0,
                 subcarrier_hz: 57e3,
+                periods: 48.0,
+                delay: 0.0,
                 phase_degrees: 0.0,
                 bits: message,
             };

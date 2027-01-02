@@ -28,7 +28,7 @@ fn finds_the_real_carrier_of_a_receiver_with_a_crystal_error() {
             carrier_hz: CARRIER,
             level_db: -3.0,
             tones: vec![],
-            rds: None,
+            rds: vec![],
         }],
         seed: 7,
     };

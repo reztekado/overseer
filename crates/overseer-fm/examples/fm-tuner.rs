@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! A test of the FM tuner, the modulation meter and the RDS receiver, with a real RTL-SDR dongle or with a recording of
-//! the program `rtl_sdr`. It writes no files.
+//! A test of the FM tuner, the modulation meter and the RDS receiver, with a real
+//! RTL-SDR dongle or with a recording of the program `rtl_sdr`. It also finds the
+//! signals above RDS. It writes no files.
 //!
 //! ```text
 //! fm-tuner <station in MHz> [gain in dB] [seconds]
@@ -26,6 +27,7 @@ use overseer_fm::modulation::{CARRIER_UNCERTAINTY_HZ, Meter, PILOT_UNCERTAINTY_H
 use overseer_fm::rds::data::{Clock, Data, Decoder, content_type, programme_type};
 use overseer_fm::rds::frequencies::{Alternatives, Frequency};
 use overseer_fm::rds::{self, PilotPhase};
+use overseer_fm::secondary::{self, Kind, Signal};
 use overseer_fm::tuner::Tuner;
 use overseer_input::receiver::{
     CrystalError, Gap, Receiver, RecordedReceiver, RtlSdrReceiver, Samples, Settings, Wanted, queue,
@@ -117,8 +119,9 @@ fn run(
     let (mut mpx, mut level) = (Vec::new(), Level::default());
     let mut meter = Meter::new(tuner.sample_rate());
     let mut rds = rds::Receiver::new(tuner.sample_rate());
+    let mut others = secondary::Receiver::new(tuner.sample_rate());
     let (mut decoder, mut has_rds) = (Decoder::new(station_hz), false);
-    let (mut time, mut gaps) = ([Duration::ZERO; 3], 0);
+    let (mut time, mut gaps) = ([Duration::ZERO; 4], 0);
     while level.samples as f64 / tuner.sample_rate() < seconds {
         let block = match reader.next(Duration::from_secs(3)) {
             Ok(block) => block.ok_or("the receiver gives no samples")?,
@@ -129,6 +132,7 @@ fn run(
             tuner.restart(block.first_sample);
             meter.restart();
             rds.restart();
+            others.restart();
         }
         if let Samples::U8(bytes) = block.samples() {
             let start = Instant::now();
@@ -142,6 +146,9 @@ fn run(
             rds.process(&mpx, |group| decoder.add(&group));
             has_rds |= rds.has_rds();
             time[2] += start.elapsed();
+            let start = Instant::now();
+            others.process(&mpx);
+            time[3] += start.elapsed();
             level.add(tuner.station(), tuner.scale());
         }
     }
@@ -167,12 +174,16 @@ fn run(
     }
     print(&meter, station_hz, crystal);
     print_rds(&rds, decoder.data(), crystal);
+    let signals = others.signals(&rds);
+    print_signals(signals.as_deref());
     compare(&meter, &tuner, station_hz, crystal, good, has_rds);
+    compare_secondary(&meter, &rds, has_rds, signals.as_deref(), good);
     println!(
-        "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms, RDS {:.1} ms. Gaps: {gaps}",
+        "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms, RDS {:.1} ms, signals above RDS {:.1} ms. Gaps: {gaps}",
         time[0].as_secs_f64() * 1000.0 / length,
         time[1].as_secs_f64() * 1000.0 / length,
-        time[2].as_secs_f64() * 1000.0 / length
+        time[2].as_secs_f64() * 1000.0 / length,
+        time[3].as_secs_f64() * 1000.0 / length
     );
     Ok(())
 }
@@ -276,6 +287,33 @@ fn print_rds(rds: &rds::Receiver, data: &Data, crystal: CrystalError) {
         counts.losses
     );
     print_data(data);
+}
+
+/// The signals from 60 to 99 kHz.
+fn print_signals(signals: Option<&[Signal]>) {
+    println!();
+    let Some(signals) = signals else {
+        println!("Signals above RDS: not sufficient time");
+        return;
+    };
+    if signals.is_empty() {
+        println!("Signals above RDS, 60 to 99 kHz: none (RDS2: none)");
+    }
+    for signal in signals {
+        let name = match signal.kind {
+            Kind::Rds2(stream) => format!("RDS2, stream {stream}"),
+            Kind::RdsCopy => "Copy of RDS, from distortion or reflections".to_owned(),
+            Kind::Unknown => "Signal, type not known".to_owned(),
+        };
+        let [smallest, largest] = signal.deviation_hz;
+        println!(
+            "{name}: {:.1} to {:.1} kHz, level {:.2} to {:.2} kHz",
+            signal.from_hz / 1e3,
+            signal.to_hz / 1e3,
+            smallest / 1e3,
+            largest / 1e3
+        );
+    }
 }
 
 fn print_data(data: &Data) {
@@ -461,6 +499,52 @@ fn compare(
         itu::pilot_frequency(hz),
         anatel::pilot_frequency(hz),
     );
+    println!();
+}
+
+/// Compares the secondary channels, which include RDS, with the limits of Anatel.
+fn compare_secondary(
+    meter: &Meter,
+    rds: &rds::Receiver,
+    has_rds: bool,
+    signals: Option<&[Signal]>,
+    good: bool,
+) {
+    let (Some(pilot), Some(signals)) = (meter.pilot(), signals) else {
+        return;
+    };
+    let stereo = pilot.frequency_hz.is_some();
+    let channels = |from_hz: f64| {
+        let signals = signals.iter().filter(move |x| x.to_hz > from_hz);
+        signals.map(|signal| {
+            let [smallest, largest] = signal.deviation_hz;
+            match signal.kind {
+                Kind::Rds2(_) => Interval::range(smallest, largest),
+                // The cause can be the reception, and not the station.
+                Kind::RdsCopy | Kind::Unknown => Interval::range(0.0, largest),
+            }
+        })
+    };
+    let first = match rds.measurement() {
+        Some(x) => Interval::new(x.deviation_hz, x.deviation_uncertainty_hz),
+        None if has_rds => Interval::UNKNOWN,
+        None => Interval::new(0.0, 0.0),
+    };
+    let mut sum: Interval = channels(0.0).chain([first]).sum();
+    if !stereo {
+        // In mono, channels are possible from 20 kHz. The program does not find
+        // those below 60 kHz.
+        sum = sum.or_more();
+    }
+    let mut above: Interval = channels(75e3).sum();
+    if !good {
+        (sum, above) = (Interval::UNKNOWN, Interval::UNKNOWN);
+    }
+    let sum = anatel::secondary_channels(sum, stereo);
+    let above = anatel::secondary_channels_above_75_khz(above);
+    for (name, verdict) in [("RDS and others", sum), ("Above 75 kHz", above)] {
+        println!("{name:<18} {:<17} {}", "no limit", text(verdict));
+    }
     println!();
 }
 

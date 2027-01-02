@@ -9,6 +9,8 @@
 pub mod anatel;
 pub mod itu;
 
+use std::iter::Sum;
+
 /// The result of a comparison with a limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -45,6 +47,29 @@ impl Interval {
         Self {
             lowest: value - uncertainty.abs(),
             highest: value + uncertainty.abs(),
+        }
+    }
+
+    /// A value that is between two other values. If one of the two is not a number,
+    /// the result is [`UNKNOWN`](Self::UNKNOWN).
+    #[must_use]
+    pub fn range(a: f64, b: f64) -> Self {
+        if a.is_nan() || b.is_nan() {
+            return Self::UNKNOWN;
+        }
+        Self {
+            lowest: a.min(b),
+            highest: a.max(b),
+        }
+    }
+
+    /// The same range without an upper end, if the measurement does not include all
+    /// the parts of a sum.
+    #[must_use]
+    pub fn or_more(self) -> Self {
+        Self {
+            highest: f64::INFINITY,
+            ..self
         }
     }
 
@@ -95,9 +120,34 @@ impl Interval {
     }
 }
 
+impl Sum for Interval {
+    /// The sum of the values. All of them can have their largest error at the same
+    /// time.
+    fn sum<I: Iterator<Item = Self>>(intervals: I) -> Self {
+        intervals.fold(Self::new(0.0, 0.0), |sum, x| Self {
+            lowest: sum.lowest + x.lowest,
+            highest: sum.highest + x.highest,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Interval, Verdict::*};
+
+    #[test]
+    fn a_sum_has_all_the_errors() {
+        let sum: Interval = [Interval::new(4.0, 1.0), Interval::range(5.0, 3.0)]
+            .into_iter()
+            .sum();
+        assert_eq!(sum, Interval::range(6.0, 10.0));
+        assert_eq!(sum.at_most(10.0, 10.0), Inside);
+        assert_eq!(sum.or_more().at_most(10.0, 10.0), NotSure);
+        assert_eq!(sum.or_more().at_most(5.0, 5.0), Outside);
+        let none: Interval = std::iter::empty().sum();
+        assert_eq!(none, Interval::new(0.0, 0.0));
+        assert_eq!(Interval::range(f64::NAN, 1.0), Interval::UNKNOWN);
+    }
 
     #[test]
     fn a_value_near_a_maximum_is_not_sure() {

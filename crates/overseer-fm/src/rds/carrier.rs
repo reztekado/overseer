@@ -24,8 +24,8 @@ const SUM: usize = 8;
 const SUMS: usize = BLOCK / SUM;
 
 /// The largest frequency error that this stage finds, in Hz. The standard permits
-/// 6 Hz, and a crystal error of 100 ppm adds 5.7 Hz.
-const LARGEST_HZ: f64 = 15.0;
+/// 6 Hz at 57 kHz, which is 8 Hz at 76 kHz. A crystal error of 100 ppm adds 7.6 Hz.
+const LARGEST_HZ: f64 = 16.0;
 /// The steps of the frequency in Hz. The time of 0.54 s has a resolution of 1 Hz.
 const STEP_HZ: f64 = 0.25;
 const STEPS: usize = (LARGEST_HZ / STEP_HZ) as usize;
@@ -39,7 +39,7 @@ pub struct Aligned {
     pub level: f64,
     /// The part at a right angle to the carrier, in Hz. It contains only noise.
     pub noise: f64,
-    /// The phase of the carrier in radians, compared with 57 kHz. It can be wrong
+    /// The phase of the carrier in radians, compared with the nominal one. It can be wrong
     /// by half a turn, but it does not jump.
     pub phase: f64,
 }

@@ -1,4 +1,4 @@
-<!-- en: 68960fbb686f2272 -->
+<!-- en: 2ea288ae63cd35ca -->
 # Limites de FM
 
 O `crates/overseer-rules` compara as [medições de FM](fm-modulation.md) com os limites da UIT e da Anatel. Os dois resultados são separados, porque uma estação pode cumprir um e não cumprir o outro.
@@ -22,6 +22,8 @@ Cada valor tem uma incerteza, que é um `Interval`. Por isso, um valor perto de 
 | Potência MPX | 0 dBr em cada 60 s (BS.412-9, 2.5.1) | Sem limite |
 | Desvio do piloto | 8 % a 10 % de 75 kHz: 6,0 a 7,5 kHz (BS.450-4, 2.2.2.4) | O mesmo (1.1.7 b) |
 | Frequência do piloto | 19 000 Hz ±2 Hz, a metade de 38 kHz ±4 Hz (BS.450-4, 2.2.2) | 19 000 Hz ±2 Hz (1.1.7 b) |
+| Canais secundários com o RDS, soma dos níveis | Sem limite no código | 20 % (15 kHz) em estéreo, 30 % (22,5 kHz) em mono (1.1.8 c) |
+| Canais secundários acima de 75 kHz, soma dos níveis | Sem limite no código | 10 % (7,5 kHz) (1.1.8 d) |
 
 O programa não conhece a potência da estação. Por isso, para a UIT, um erro da portadora entre 2000 Hz e 3000 Hz é `NotSure`.
 
@@ -29,8 +31,14 @@ O programa não conhece a potência da estação. Por isso, para a UIT, um erro 
 
 - Um pico é frequente se ocorre mais de 15 vezes em um minuto. A Anatel permite picos raros acima do limite.
 - O limite de 110 % (82,5 kHz) vale somente se a estação tem estéreo e um canal secundário de 53 a 99 kHz, por exemplo RDS. A UIT não tem essa exceção.
-- O overseer [detecta o RDS](rds.md), mas não os outros canais secundários. Por isso, para uma estação estéreo sem RDS, um valor entre 75 kHz e 82,5 kHz é `NotSure`.
+- O overseer [detecta o RDS](rds.md). Ele também detecta [outros sinais](secondary-channels.md), mas a distorção pode causá-los. Por isso, para uma estação estéreo sem RDS, um valor entre 75 kHz e 82,5 kHz é `NotSure`.
 - O ato não dá um método nem um tempo mínimo. O resultado vale somente para o tempo da medição.
+
+### Os canais secundários
+
+- A soma contém o RDS e todos os sinais que o overseer [encontra de 60 a 99 kHz](secondary-channels.md).
+- O nível de um sinal de tipo desconhecido não é exato, e a distorção pode causá-lo. Por isso, o programa usa uma faixa de zero até o seu maior nível possível.
+- Em mono, são possíveis canais a partir de 20 kHz. O overseer não encontra os que estão abaixo de 60 kHz, por isso o resultado da soma é `NotSure` ou `Outside`.
 
 ## Qual ato da Anatel se aplica
 
@@ -51,7 +59,7 @@ O exemplo `fm-tuner` mostra os dois resultados para cada valor. Ele usa estas in
 | Potência MPX | 0,2 dB de -2 a +2 dBr, 0,4 dB para outros valores (SM.1268-5, Tabela 4) |
 | Desvio do piloto | 0,1 kHz. É uma estimativa, sem um instrumento calibrado |
 
-O ruído, as reflexões e outras estações mudam o desvio, a potência MPX e o desvio do piloto. O programa ainda não consegue examiná-los. Por isso, esses resultados são "not sure" (sem certeza) até que você confirme que a recepção cumpre a SM.1268-5, Anexo 2, § 2:
+O ruído, as reflexões e outras estações mudam o desvio, a potência MPX, o desvio do piloto e os canais secundários. O programa ainda não consegue examiná-los. Por isso, esses resultados são "not sure" (sem certeza) até que você confirme que a recepção cumpre a SM.1268-5, Anexo 2, § 2:
 
 ```
 cargo run --release -p overseer-fm --example fm-tuner -- 104.5 20.7 900 --ppm -2.66 0.26 --good-reception
@@ -68,8 +76,6 @@ O código não contém estes limites, porque as suas medições ainda não exist
 | Separação estéreo, 50 Hz a 15 kHz | Melhor que 29,7 dB | 1.1.7, observação |
 | Diafonia entre o canal principal e o estereofônico | 40 dB abaixo de 90 % de modulação | 1.1.7 m, n |
 | Subportadora estereofônica | 38 000 Hz ±4 Hz, modulação residual menor que 1 % | 1.1.7 c, e |
-| Canais secundários, total | 20 % em estéreo, 30 % em mono | 1.1.8 c |
-| Canais secundários acima de 75 kHz, total | 10 % | 1.1.8 d |
 | Faixa dos canais secundários | 53 a 99 kHz em estéreo, 20 a 99 kHz em mono | 1.1.8 a |
 | Subportadora de RDS | 57 kHz ±6 Hz, fase ±10° em relação ao terceiro harmônico do piloto | Anexo III, 4.1 e 4.2 |
 | Distorção de áudio, 50 Hz a 15 kHz | 2,5 % | 1.1.4 |
