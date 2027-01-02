@@ -13,8 +13,8 @@
 //!
 //! The networks and the scale are those of the earlier program Desvio75. The
 //! loudness of the programme (LUFS-L) is the anchor for the level: the volume
-//! of the full signal has no effect, but a voice that is much quieter than the
-//! programme gets a lower value.
+//! of the full signal has no effect. A voice that is much quieter than LUFS-L or
+//! than the integrated loudness (LUFS-I) gets a lower value.
 
 mod detector;
 mod header;
@@ -29,7 +29,7 @@ use overseer_dsp::resample::Resampler;
 use crate::error::{Error, check_sample_rate};
 use crate::k_weighting::ChannelLoudness;
 use crate::last::Last;
-use crate::loudness::{LongTerm, lufs};
+use crate::loudness::{Blocks, LongTerm, lufs};
 use crate::valid;
 use detector::{Detector, DetectorNetwork};
 use network::Tensors;
@@ -85,9 +85,9 @@ pub struct Speech {
     pub clarity: f64,
     /// The loudness of the parts with speech in LUFS.
     pub loudness: f64,
-    /// The loudness of the speech above that of the programme in LU. The
-    /// programme is the signal of the 10 s before each part of the speech, with
-    /// that part. Negative values are for quiet speech.
+    /// The loudness of the speech above that of the programme in LU. Negative
+    /// values are for quiet speech. The loudness of the programme is the larger
+    /// one of LUFS-L and LUFS-I at the times with speech.
     pub above_programme: f64,
 }
 
@@ -107,6 +107,9 @@ pub struct SpeechMeter {
     blocks: u64,
     loudness: [ChannelLoudness; 2],
     long_term: LongTerm,
+    /// All the blocks from the start, for LUFS-I.
+    all: Blocks,
+    integrated: Option<f64>,
     /// The factor at the end of the last block that changes the signal to
     /// [`REFERENCE_LOUDNESS`].
     gain: f32,
@@ -121,7 +124,7 @@ pub struct SpeechMeter {
     moments: Last<Option<Moment>>,
     distance: SpeechMean,
     power: SpeechMean,
-    /// LUFS-L at the times with speech.
+    /// The larger one of LUFS-L and LUFS-I at the times with speech.
     programme: SpeechMean,
 }
 
@@ -144,6 +147,8 @@ impl SpeechMeter {
             blocks: 0,
             loudness: [loudness.clone(), loudness],
             long_term: LongTerm::new(),
+            all: Blocks::new(),
+            integrated: None,
             gain: 1.0,
             resampler,
             detector,
@@ -189,13 +194,15 @@ impl SpeechMeter {
 
     /// Call this after a gap in the signal, before the next samples.
     ///
-    /// The measurement starts again. Thus no result contains samples from
-    /// before and after the gap.
+    /// The measurement starts again, and also LUFS-I. Thus no result contains
+    /// samples from before and after the gap.
     pub fn restart(&mut self) {
         self.samples.iter_mut().for_each(Vec::clear);
         self.blocks = 0;
         self.loudness.iter_mut().for_each(ChannelLoudness::restart);
         self.long_term.restart();
+        self.all = Blocks::new();
+        self.integrated = None;
         self.gain = 1.0;
         self.resampler.restart();
         self.detector.restart();
@@ -233,21 +240,27 @@ impl SpeechMeter {
         let channels = self.loudness.iter_mut().zip(&self.samples);
         let power = channels.map(|(channel, samples)| channel.power(samples));
         let power = power.sum();
-        self.long_term.add(power);
-        let programme = self.long_term.loudness();
+        if let Some(block) = self.long_term.add(power) {
+            self.all.add(block);
+            self.integrated = self.all.integrated();
+        }
+        let long_term = self.long_term.loudness();
 
         let [left, right] = &self.samples;
         let mono = left.iter().zip(right).map(|(l, r)| (0.5 * (l + r)) as f32);
         let mono: Vec<f32> = mono.collect();
         let mut audio = Vec::new();
         self.resampler.process(&mono, &mut audio);
-        self.change_level(&mut audio, programme);
+        self.change_level(&mut audio, long_term);
         self.find_speech(&audio);
         // The detector uses 32 ms for a decision, thus the last one is for this
         // block.
         let is_speech = self.decisions.newest().next() == Some(true);
         self.power.values.push(is_speech.then_some(power));
-        let programme = programme.filter(|_| is_speech);
+        // LUFS-L finds a change at once. LUFS-I stays after LUFS-L is the
+        // loudness of the quiet voice.
+        let programme = [long_term, self.integrated].into_iter().flatten();
+        let programme = programme.reduce(f64::max).filter(|_| is_speech);
         self.programme.values.push(programme);
         self.compare_sounds(&audio);
         self.samples.iter_mut().for_each(Vec::clear);
@@ -256,10 +269,10 @@ impl SpeechMeter {
 
     /// Changes the signal to [`REFERENCE_LOUDNESS`]. The factor changes slowly
     /// in the block. Without a loudness, it stays the same.
-    fn change_level(&mut self, audio: &mut [f32], programme: Option<f64>) {
+    fn change_level(&mut self, audio: &mut [f32], long_term: Option<f64>) {
         let start = self.gain;
-        if let Some(programme) = programme {
-            self.gain = 10_f64.powf((REFERENCE_LOUDNESS - programme) / 20.0) as f32;
+        if let Some(loudness) = long_term {
+            self.gain = 10_f64.powf((REFERENCE_LOUDNESS - loudness) / 20.0) as f32;
         }
         let step = (self.gain - start) / audio.len() as f32;
         for (n, x) in (1_u16..).zip(audio) {
@@ -316,9 +329,9 @@ fn clarity(distance: f64) -> f64 {
 /// The part of the clarity that stays if the speech has a different loudness
 /// than the programme.
 ///
-/// EBU Tech 3343 gives a comfort zone down to 5 LU below the target. Thus there
-/// is no effect up to there. The end of the range is a choice without a test
-/// with listeners.
+/// EBU R 128 s4 permits dialogue up to 5 LU below the programme loudness, and
+/// the comfort zone in EBU Tech 3343 has the same limit. Thus there is no effect
+/// up to there. The end of the range is a choice without a test with listeners.
 fn level_factor(above_programme: f64) -> f64 {
     const RANGE: [f64; 2] = [-15.0, -5.0];
     let [low, high] = RANGE;

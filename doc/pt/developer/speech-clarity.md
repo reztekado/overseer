@@ -1,4 +1,4 @@
-<!-- en: 4ae592c6491e504e -->
+<!-- en: 9aeb7404651a74eb -->
 # Clareza da fala
 
 O `SpeechMeter`, no crate `overseer-audio`, mede a clareza da fala em relação a música, ruído e distorção, e também o loudness da fala. O valor é menor se a voz estiver muito mais baixa que o programa. É uma estimativa com escala própria. Não é uma norma, por isso não há resultado de aprovação ou reprovação.
@@ -21,18 +21,23 @@ O medidor faz estas etapas:
 4. Uma parte de uma rede do Vosk dá a probabilidade de 40 sons da fala a cada 30 ms.
 5. O medidor compara as probabilidades com as de 0,36 s a 0,81 s antes. Na fala clara, elas são muito diferentes. Música ou ruído as tornam parecidas.
 6. A diferença média dos últimos 10 s se torna um valor de 0 % a 100 %.
-7. O medidor compara o loudness da fala com o LUFS-L e diminui o valor se a fala estiver baixa demais.
+7. O medidor compara o loudness da fala com o LUFS-L e com o LUFS-I (o loudness integrado desde o início) e diminui o valor se a fala estiver baixa demais.
 
 O loudness da fala é a potência média com ponderação K dos últimos 10 s, somente das partes com fala.
 
 ## O nível da voz
 
-O ouvinte ajusta o volume para o programa. Se depois a voz estiver muito mais baixa, o ouvinte precisa mudar o volume, e isso é um problema da transmissão. Por isso, o LUFS-L é a âncora:
+O ouvinte ajusta o volume para o programa. Se depois a voz estiver muito mais baixa, o ouvinte precisa mudar o volume, e isso é um problema da transmissão. Por isso, o loudness do programa é a âncora:
 
 - O volume do sinal completo não tem efeito. Com ruído 4 dB abaixo da voz, a clareza em -20 dB concorda com a de 0 dB em até 1 ponto.
 - Uma voz muito mais baixa que o programa recebe um valor menor. As redes sozinhas não fazem isso: elas davam 100 % a uma voz limpa 20 LU abaixo da música.
 
-`above_programme` é o loudness da fala menos o LUFS-L médio nos momentos com fala. Assim, música alta depois da voz não tem efeito. A clareza muda com ele desta forma:
+Os dois valores do programa têm funções diferentes:
+
+- O **LUFS-L** (10 s) se adapta rapidamente. Ele controla o nível para as redes e encontra na hora uma voz baixa depois de uma parte alta.
+- O **LUFS-I** se adapta lentamente. Ele mantém o valor baixo enquanto a voz continua baixa, quando o LUFS-L já é o loudness da voz.
+
+O medidor usa o maior dos dois em cada momento com fala. `above_programme` é o loudness da fala menos a média desses valores. Assim, música alta depois da voz não tem efeito. A clareza muda com ele desta forma:
 
 | `above_programme` | Parte da clareza que fica |
 |---|---|
@@ -40,7 +45,13 @@ O ouvinte ajusta o volume para o programa. Se depois a voz estiver muito mais ba
 | -10 LU | 50 % |
 | -15 LU ou menos | 0 % |
 
-O início da faixa vem da zona de conforto dos ouvintes na [EBU Tech 3343](https://tech.ebu.ch/docs/tech/tech3343.pdf), que vai até aproximadamente 5 LU abaixo do alvo. O fim da faixa é uma escolha. Não houve teste com ouvintes.
+Estes documentos da EBU (todos de novembro de 2023) apoiam o início da faixa:
+
+- [R 128 s4](https://tech.ebu.ch/publications/r128s4), para conteúdo de cinema: o loudness do programa menos o loudness do diálogo não deve ser maior que 5 LU.
+- [Tech 3343](https://tech.ebu.ch/publications/tech3343): a zona de conforto dos ouvintes vai até aproximadamente 5 LU abaixo do alvo.
+- [Tech 3401](https://tech.ebu.ch/publications/tech3401), para rádio: uma voz de 1 LU a 3 LU abaixo da música é usual. Por isso, ela não deve ter um efeito grande.
+
+O fim da faixa é uma escolha. Não houve teste com ouvintes.
 
 ## Uso
 
@@ -60,7 +71,8 @@ cargo run --release -p overseer-audio --example measure-wav -- arquivo.wav speec
 
 ## Limites conhecidos
 
-- **A âncora se adapta a uma voz baixa.** Uma voz limpa 10 LU abaixo da música anterior teve 30 % depois de 5 s, 49 % depois de 10 s e 96 % depois de 13 s. Depois disso, a voz é o programa. Assim, uma parte longa e baixa recebe um valor baixo somente no início.
+- **Uma mudança do nível de entrada tem efeito por muito tempo.** O LUFS-I começa quando a medição começa. Se o nível de entrada diminuir 10 dB, o medidor não pode saber que isso não é uma falha da transmissão, e o valor da voz fica baixo. Chame `restart` depois de uma mudança do nível de entrada. Um nível de entrada maior não tem esse efeito.
+- **O LUFS-I também se adapta.** Depois de 60 s de música, uma voz limpa 10 LU mais baixa teve 22 % depois de 10 s, 34 % depois de 60 s, 61 % depois de 120 s e 82 % depois de 300 s. O tempo aumenta com a duração do programa antes da voz.
 - **Fala e música ao mesmo tempo têm um só loudness.** Se a voz estiver baixa sob música contínua, `above_programme` não mostra isso. As redes encontram esse problema.
 - **Os primeiros 0,4 s não têm âncora.** O nível do sinal pode ter um pequeno efeito nos primeiros resultados.
 - **Não houve comparação com ouvintes.** A escala vem de 64 misturas com níveis conhecidos. O valor médio foi de 82 % com a voz 20 dB acima do fundo, 54 % com 4 dB e 21 % com -5 dB.
@@ -70,8 +82,8 @@ cargo run --release -p overseer-audio --example measure-wav -- arquivo.wav speec
 
 ## Diferenças em relação ao Desvio75
 
-O Desvio75 não usa o LUFS-L. Nele, o nível do sinal muda a clareza: a mesma mistura tinha 56 % em 0 dB e 12 % em -20 dB. Antes desta mudança, a clareza concordava com a do Desvio75 em até 0,005 ponto em 44,1, 48 e 96 kHz. O loudness da fala concorda em até 0,03 LU, com uma exceção: acima de 48 kHz, o overseer remove do loudness o áudio acima de 24 kHz, como a BS.1770-6 especifica.
+O Desvio75 não usa o loudness do programa. Nele, o nível do sinal muda a clareza: a mesma mistura tinha 56 % em 0 dB e 12 % em -20 dB. Antes desta mudança, a clareza concordava com a do Desvio75 em até 0,005 ponto em 44,1, 48 e 96 kHz. O loudness da fala concorda em até 0,03 LU, com uma exceção: acima de 48 kHz, o overseer remove do loudness o áudio acima de 24 kHz, como a BS.1770-6 especifica.
 
-O `restart` remove todas as amostras e valores guardados. O Desvio75 os mantinha depois de uma lacuna.
+O `restart` remove todas as amostras e valores guardados, e o LUFS-I começa de novo. O Desvio75 os mantinha depois de uma lacuna.
 
 Em um Intel Xeon, o medidor precisa de aproximadamente 50 ms para 1 s de áudio. Não há medição em um Raspberry Pi.

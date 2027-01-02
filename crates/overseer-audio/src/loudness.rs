@@ -130,14 +130,17 @@ impl LongTerm {
         *self = Self::new();
     }
 
-    /// Adds the weighted power of the next 50 ms.
-    pub fn add(&mut self, power: f64) {
+    /// Adds the weighted power of the next 50 ms. The result is the power of
+    /// 400 ms if this part completes such a block.
+    pub fn add(&mut self, power: f64) -> Option<f64> {
         self.parts.push(power);
-        if self.is_second && self.parts.is_full() {
-            let sum: f64 = self.parts.oldest().sum();
-            self.powers.push(sum / Self::PARTS as f64);
-        }
+        let is_complete = self.is_second && self.parts.is_full();
         self.is_second = !self.is_second;
+        is_complete.then(|| {
+            let power = self.parts.oldest().sum::<f64>() / Self::PARTS as f64;
+            self.powers.push(power);
+            power
+        })
     }
 
     /// True after the first 10 s.
@@ -221,7 +224,9 @@ mod tests {
         let mut long_term = LongTerm::new();
         let mut add = |loudness: f64, seconds: usize| {
             let power = 10_f64.powf((loudness + 0.691) / 10.0);
-            (0..20 * seconds).for_each(|_| long_term.add(power));
+            for _ in 0..20 * seconds {
+                long_term.add(power);
+            }
             (long_term.loudness(), long_term.is_full())
         };
         assert_eq!(add(-80.0, 1), (None, false));

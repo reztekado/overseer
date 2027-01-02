@@ -99,7 +99,8 @@ fn noise_changes_the_clarity_and_the_volume_does_not() {
 }
 
 /// A voice that is much quieter than the programme before it gets a low value.
-/// After more than 10 s, the voice is the programme.
+/// LUFS-L is the loudness of the voice after 10 s, but LUFS-I keeps the value
+/// low. Without the loud programme, the same voice has no decrease.
 #[test]
 fn a_quiet_voice_after_a_loud_programme_decreases_the_clarity() {
     let after_a_loud_programme = |level: f64| {
@@ -125,7 +126,15 @@ fn a_quiet_voice_after_a_loud_programme_decreases_the_clarity() {
         start.clarity < 50.0 && start.above_programme < -9.0,
         "{start:?}"
     );
-    assert!(end.clarity > 85.0 && end.above_programme > -2.0, "{end:?}");
+    assert!(
+        end.clarity < 80.0 && (-10.0..-6.0).contains(&end.above_programme),
+        "{end:?}"
+    );
+    let alone = measure(&at_48_khz(&mix(None, -12.0), 22))[21].unwrap();
+    assert!(
+        alone.clarity > 85.0 && alone.above_programme > -2.0,
+        "{alone:?}"
+    );
 }
 
 /// Loud music after the voice is not an error of the voice.

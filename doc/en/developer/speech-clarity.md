@@ -20,18 +20,23 @@ The meter does these steps:
 4. A part of a Vosk network gives the probability of 40 speech sounds each 30 ms.
 5. The meter compares the probabilities with those of 0.36 s to 0.81 s before. In clear speech, they are very different. Music or noise makes them similar.
 6. The mean difference of the last 10 s becomes a value from 0 % to 100 %.
-7. The meter compares the loudness of the speech with LUFS-L, and decreases the value if the speech is too quiet.
+7. The meter compares the loudness of the speech with LUFS-L and with LUFS-I (the integrated loudness from the start), and decreases the value if the speech is too quiet.
 
 The speech loudness is the mean K-weighted power of the last 10 s, only from the parts with speech.
 
 ## The level of the voice
 
-A listener sets the volume for the programme. If the voice is then much quieter, the listener must change the volume, and this is a problem of the broadcast. Thus LUFS-L is the anchor:
+A listener sets the volume for the programme. If the voice is then much quieter, the listener must change the volume, and this is a problem of the broadcast. Thus the loudness of the programme is the anchor:
 
 - The volume of the full signal has no effect. With noise 4 dB below the voice, the clarity at -20 dB agrees with that at 0 dB to 1 point.
 - A voice that is much quieter than the programme gets a lower value. The networks alone do not do this: they gave 100 % to a clean voice 20 LU below the music.
 
-`above_programme` is the loudness of the speech minus the mean LUFS-L at the times with speech. Loud music after the voice has thus no effect. The clarity changes with it in this way:
+The two values of the programme have different functions:
+
+- **LUFS-L** (10 s) adapts quickly. It controls the level for the networks, and finds a quiet voice after a loud part at once.
+- **LUFS-I** adapts slowly. It keeps the value low while the voice stays quiet, when LUFS-L is already the loudness of the voice.
+
+The meter uses the larger one of the two at each time with speech. `above_programme` is the loudness of the speech minus the mean of these values. Loud music after the voice has thus no effect. The clarity changes with it in this way:
 
 | `above_programme` | Part of the clarity that stays |
 |---|---|
@@ -39,7 +44,13 @@ A listener sets the volume for the programme. If the voice is then much quieter,
 | -10 LU | 50 % |
 | -15 LU or less | 0 % |
 
-The start of the range comes from the comfort zone of listeners in [EBU Tech 3343](https://tech.ebu.ch/docs/tech/tech3343.pdf), which goes down to approximately 5 LU below the target. The end of the range is a choice. There was no test with listeners.
+These EBU documents (all of November 2023) support the start of the range:
+
+- [R 128 s4](https://tech.ebu.ch/publications/r128s4) for cinematic content: the programme loudness minus the dialogue loudness must not be more than 5 LU.
+- [Tech 3343](https://tech.ebu.ch/publications/tech3343): the comfort zone of listeners goes down to approximately 5 LU below the target.
+- [Tech 3401](https://tech.ebu.ch/publications/tech3401) for radio: a voice 1 LU to 3 LU below the music is usual. It must thus have no large effect.
+
+The end of the range is a choice. There was no test with listeners.
 
 ## Use
 
@@ -59,7 +70,8 @@ cargo run --release -p overseer-audio --example measure-wav -- file.wav speech/s
 
 ## Known limits
 
-- **The anchor adapts to a quiet voice.** A clean voice 10 LU below the music before it had 30 % after 5 s, 49 % after 10 s and 96 % after 13 s. Then, the voice is the programme. A long quiet part thus gets a low value only at its start.
+- **A change of the input level has an effect for a long time.** LUFS-I starts when the measurement starts. If the input level decreases by 10 dB, the meter cannot know that this is not a fault of the broadcast, and the value of the voice stays low. Call `restart` after a change of the input level. A higher input level has no such effect.
+- **LUFS-I also adapts.** After 60 s of music, a clean voice 10 LU lower had 22 % after 10 s, 34 % after 60 s, 61 % after 120 s and 82 % after 300 s. The time increases with the duration of the programme before the voice.
 - **Speech and music at the same time have one loudness.** If the voice is quiet below continuous music, `above_programme` does not show it. The networks find this problem.
 - **The first 0.4 s have no anchor.** The level of the signal can have a small effect on the first results.
 - **There was no comparison with listeners.** The scale comes from 64 mixes with known levels. The mean value was 82 % with a voice 20 dB above the background, 54 % with 4 dB and 21 % with -5 dB.
@@ -69,8 +81,8 @@ cargo run --release -p overseer-audio --example measure-wav -- file.wav speech/s
 
 ## Differences from Desvio75
 
-Desvio75 does not use LUFS-L. There, the level of the signal changes the clarity: the same mix had 56 % at 0 dB and 12 % at -20 dB. Before this change, the clarity agreed with that of Desvio75 to 0.005 points at 44.1, 48 and 96 kHz. The speech loudness agrees to 0.03 LU, with one exception: above 48 kHz, overseer removes the audio above 24 kHz from the loudness, as BS.1770-6 specifies.
+Desvio75 does not use the loudness of the programme. There, the level of the signal changes the clarity: the same mix had 56 % at 0 dB and 12 % at -20 dB. Before this change, the clarity agreed with that of Desvio75 to 0.005 points at 44.1, 48 and 96 kHz. The speech loudness agrees to 0.03 LU, with one exception: above 48 kHz, overseer removes the audio above 24 kHz from the loudness, as BS.1770-6 specifies.
 
-`restart` removes all the stored samples and values. Desvio75 kept them after a gap.
+`restart` removes all the stored samples and values, and LUFS-I starts again. Desvio75 kept them after a gap.
 
 On an Intel Xeon, the meter needs approximately 50 ms for 1 s of audio. There is no measurement on a Raspberry Pi.
