@@ -9,4 +9,5 @@ pub mod lowpass;
 pub mod peak;
 pub mod resample;
 pub mod sums;
+pub mod transient;
 pub mod window;

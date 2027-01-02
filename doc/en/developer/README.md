@@ -55,7 +55,7 @@ You can also do one check at a time:
 | `crates/overseer` | The program: command line and start |
 | `crates/overseer-cpu` | Selects the best processor instructions when the program starts |
 | `crates/overseer-dsp` | Filters, spectrum and resampling |
-| `crates/overseer-audio` | Loudness, true peak, levels, stereo and spectrum. Refer to [Audio measurements](audio-measurements.md) and [Speech clarity](speech-clarity.md) |
+| `crates/overseer-audio` | Loudness, true peak, levels, stereo and spectrum. Refer to [Audio measurements](audio-measurements.md), [Speech clarity](speech-clarity.md) and [Punch](punch.md) |
 | `crates/overseer-fm` | MPX, pilot, stereo and RDS |
 | `crates/overseer-rules` | Reads the limits, and compares the measurements with them |
 | `crates/overseer-input` | Streams, files and receivers |

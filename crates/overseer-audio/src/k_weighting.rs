@@ -4,11 +4,12 @@
 
 use std::f64::consts::PI;
 
+use overseer_dsp::lowpass::Lowpass;
+
+use crate::biquad::{Biquad, Values};
+
 /// The limit for the audio in the loudness measurement, in Hz.
 pub const AUDIO_LIMIT: f64 = 24_000.0;
-
-/// The values of one filter stage, in the sequence b0, b1, b2, a1, a2.
-type Values = [f64; 5];
 
 /// The Recommendation gives these values for 48 kHz in Tables 1 and 2.
 const SHELF_48_KHZ: Values = [
@@ -23,8 +24,8 @@ const HIGH_PASS_48_KHZ: Values = [1.0, -2.0, 1.0, -1.990_047_454_833_98, 0.990_0
 /// The filter for one channel.
 #[derive(Clone, Debug)]
 pub struct KWeighting {
-    shelf: Stage,
-    high_pass: Stage,
+    shelf: Biquad,
+    high_pass: Biquad,
 }
 
 impl KWeighting {
@@ -36,8 +37,8 @@ impl KWeighting {
             (shelf(sample_rate), high_pass(sample_rate))
         };
         Self {
-            shelf: Stage::new(shelf),
-            high_pass: Stage::new(high_pass),
+            shelf: Biquad::new(shelf),
+            high_pass: Biquad::new(high_pass),
         }
     }
 
@@ -58,43 +59,46 @@ impl KWeighting {
 
     /// Removes the stored samples. The next samples start after silence.
     pub fn restart(&mut self) {
-        self.shelf.state = [0.0; 2];
-        self.high_pass.state = [0.0; 2];
+        self.shelf.restart();
+        self.high_pass.restart();
     }
 }
 
-/// One filter stage of the second order.
-#[derive(Clone, Copy, Debug)]
-struct Stage {
-    values: Values,
-    state: [f64; 2],
+/// The weighted power of one channel, as in [`Meter`](crate::Meter).
+#[derive(Clone, Debug)]
+pub struct ChannelLoudness {
+    lowpass: Option<Lowpass>,
+    k_weighting: KWeighting,
 }
 
-impl Stage {
-    fn new(values: Values) -> Self {
+impl ChannelLoudness {
+    pub fn new(sample_rate: u32) -> Self {
+        let rate = f64::from(sample_rate);
+        let divisor = (sample_rate / 48_000).max(1);
         Self {
-            values,
-            state: [0.0; 2],
+            lowpass: (sample_rate > 48_000)
+                .then(|| Lowpass::new(AUDIO_LIMIT / rate, divisor as usize)),
+            k_weighting: KWeighting::new(rate / f64::from(divisor)),
         }
     }
 
-    #[inline(always)]
-    fn next(&mut self, x: f64) -> f64 {
-        let [b0, b1, b2, a1, a2] = self.values;
-        let y = b0 * x + self.state[0];
-        self.state[0] = b1 * x - a1 * y + self.state[1];
-        self.state[1] = b2 * x - a2 * y;
-        y
+    pub fn restart(&mut self) {
+        if let Some(lowpass) = &mut self.lowpass {
+            lowpass.restart();
+        }
+        self.k_weighting.restart();
     }
 
-    /// In silence, the stored values become smaller and smaller. Some processors
-    /// calculate very slowly with values near the smallest possible number.
-    fn remove_tiny_values(&mut self) {
-        for state in &mut self.state {
-            if state.abs() < 1e-30 {
-                *state = 0.0;
+    pub fn power(&mut self, samples: &[f64]) -> f64 {
+        let mut filtered = Vec::new();
+        let samples = match &mut self.lowpass {
+            Some(lowpass) => {
+                lowpass.process(samples, &mut filtered);
+                &filtered
             }
-        }
+            None => samples,
+        };
+        self.k_weighting.energy(samples) / samples.len() as f64
     }
 }
 
@@ -144,7 +148,7 @@ fn high_pass(rate: f64) -> Values {
 
 #[cfg(test)]
 mod tests {
-    use super::{HIGH_PASS_48_KHZ, KWeighting, SHELF_48_KHZ, Stage, Values, high_pass, shelf};
+    use super::{Biquad, HIGH_PASS_48_KHZ, KWeighting, SHELF_48_KHZ, Values, high_pass, shelf};
     use std::f64::consts::TAU;
 
     fn compare(calculated: Values, table: Values) {
@@ -163,14 +167,14 @@ mod tests {
     fn has_the_response_of_the_itu_tables_for_96_khz() {
         // Recommendation ITU-R BS.1770-6, Tables 4 and 5.
         let table = KWeighting {
-            shelf: Stage::new([
+            shelf: Biquad::new([
                 1.559_783_971_667_62,
                 -2.926_618_473_637_08,
                 1.378_136_383_335_08,
                 -1.844_549_025_168_84,
                 0.855_850_906_534_456,
             ]),
-            high_pass: Stage::new([
+            high_pass: Biquad::new([
                 1.002_492_781_227_33,
                 -2.004_985_562_454_65,
                 1.002_492_781_227_33,
