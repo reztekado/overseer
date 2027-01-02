@@ -1,8 +1,8 @@
 # AAC library
 
-overseer does not contain an AAC decoder. The license of the decoder does not agree with the GPL license of the RTL-SDR driver, and AAC can need a patent license. Thus the decoder is a separate library. We publish only its source, and each user compiles it. The user instructions are in [aac/README.md](../../../aac/README.md).
+overseer does not contain an AAC decoder. The license of the decoder does not agree with the GPL license of the RTL-SDR driver, and AAC can need a patent license. Thus the decoder is a separate library. We publish it in a zip file of its own, with its licence texts and source code. Each user can also compile it. The user instructions are in [aac/README.md](../../../aac/README.md).
 
-**Never publish a compiled AAC library.** Do not put it in the repository, a release, a stored build file or a cache on GitHub. Git ignores the file names of the library.
+**Never put a compiled AAC library together with overseer.** It must not be in the repository, in the zip file of the programs or in a cache on GitHub. Only the [test build](releases.md#the-test-build) publishes it. Git ignores the file names of the library.
 
 ## Parts
 
@@ -50,9 +50,9 @@ cargo run --release -p overseer-aac-sys --example aac-test -- <library> <file>
 
 The job "AAC library" compiles the real library with `aac/build.sh` and `aac/build.cmd`, on the same systems as the other tests. It then does the tests above. It operates for a proposed change that can have an effect on the library, after each merge, and for each release.
 
-The compiled library must disappear with the computer of the job. These two checks make sure of that:
+The compiled library of this job must disappear with its computer. Only the workflow of the test build can store the library, for its own zip file. These two checks make sure of that:
 
-- `cargo xtask workflows` refuses a job that has the real library and uses an action that can store files. Only the checkout action is permitted there.
+- `cargo xtask workflows` refuses a job that has the real library and uses an action that can store files. Only the checkout action is permitted there. In `test-build.yml`, such a job can also use the action upload-artifact.
 - The job "Code check and tests", which writes the cache, stops with an error if it finds a compiled decoder in the folders of the cache.
 
 ## Change the version of the decoder

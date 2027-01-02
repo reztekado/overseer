@@ -1,9 +1,9 @@
-<!-- en: 2499920f0526a6c7 -->
+<!-- en: c436afc4e3787ca4 -->
 # Biblioteca AAC
 
-O overseer não contém um decodificador AAC. A licença do decodificador não é compatível com a licença GPL do driver do RTL-SDR, e o AAC pode precisar de uma licença de patente. Por isso, o decodificador é uma biblioteca separada. Nós publicamos somente o código-fonte, e cada usuário compila a biblioteca. As instruções para o usuário estão em [aac/README.md](../../../aac/README.md).
+O overseer não contém um decodificador AAC. A licença do decodificador não é compatível com a licença GPL do driver do RTL-SDR, e o AAC pode precisar de uma licença de patente. Por isso, o decodificador é uma biblioteca separada. Nós a publicamos em um arquivo zip próprio, com os textos das licenças e o código-fonte. Cada usuário também pode compilá-la. As instruções para o usuário estão em [aac/README.md](../../../aac/README.md).
 
-**Nunca publique uma biblioteca AAC compilada.** Não a coloque no repositório, em um lançamento, em um arquivo de compilação armazenado ou em um cache no GitHub. O Git ignora os nomes de arquivo da biblioteca.
+**Nunca coloque uma biblioteca AAC compilada junto com o overseer.** Ela não deve estar no repositório, no arquivo zip dos programas ou em um cache no GitHub. Somente a [compilação de teste](releases.md#a-compilação-de-teste) a publica. O Git ignora os nomes de arquivo da biblioteca.
 
 ## Partes
 
@@ -51,9 +51,9 @@ cargo run --release -p overseer-aac-sys --example aac-test -- <biblioteca> <arqu
 
 O job "AAC library" compila a biblioteca real com `aac/build.sh` e `aac/build.cmd`, nos mesmos sistemas dos outros testes. Depois, ele faz os testes acima. Ele é executado para uma alteração proposta que pode ter efeito na biblioteca, depois de cada merge e para cada lançamento.
 
-A biblioteca compilada deve desaparecer com o computador do job. Estas duas verificações garantem isso:
+A biblioteca compilada deste job deve desaparecer com o computador dele. Somente o workflow da compilação de teste pode armazenar a biblioteca, para o arquivo zip próprio dela. Estas duas verificações garantem isso:
 
-- `cargo xtask workflows` recusa um job que tem a biblioteca real e usa uma action que pode armazenar arquivos. Somente a action de checkout é permitida nele.
+- `cargo xtask workflows` recusa um job que tem a biblioteca real e usa uma action que pode armazenar arquivos. Somente a action de checkout é permitida nele. Em `test-build.yml`, um job desses também pode usar a action upload-artifact.
 - O job "Code check and tests", que grava o cache, para com um erro se encontra um decodificador compilado nas pastas do cache.
 
 ## Altere a versão do decodificador
