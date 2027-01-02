@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! A test of the FM tuner, with a real RTL-SDR dongle or with a recording of
+//! A test of the FM tuner and the modulation meter, with a real RTL-SDR dongle or with a recording of
 //! the program `rtl_sdr`. It writes no files.
 //!
 //! ```text
@@ -11,11 +11,10 @@
 //! The values are only for information. They have no comparison with limits.
 
 use std::error::Error;
-use std::f64::consts::TAU;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use overseer_fm::tuner::Tuner;
+use overseer_fm::{modulation::Meter, tuner::Tuner};
 use overseer_input::receiver::{
     Gap, Receiver, RecordedReceiver, RtlSdrReceiver, Samples, Settings, Wanted, queue,
 };
@@ -23,7 +22,6 @@ use overseer_input::receiver::{
 const SAMPLE_RATE: f64 = 2.4e6;
 /// The centre of the received range is at this distance above the station.
 const OFFSET_HZ: f64 = 600e3;
-const PILOT_HZ: f64 = 19e3;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -76,9 +74,10 @@ fn run(arguments: &[String]) -> Result<(), Box<dyn Error>> {
 
     let (writer, reader) = queue(75, RtlSdrReceiver::BLOCK_BYTES, 1);
     receiver.start(writer)?;
-    let (mut mpx, mut signal) = (Vec::new(), Signal::new(tuner.sample_rate()));
-    let (mut time, mut gaps) = (Duration::ZERO, 0);
-    while signal.seconds() < seconds {
+    let (mut mpx, mut level) = (Vec::new(), Level::default());
+    let mut meter = Meter::new(tuner.sample_rate());
+    let (mut time, mut gaps) = ([Duration::ZERO; 2], 0);
+    while level.samples as f64 / tuner.sample_rate() < seconds {
         let block = match reader.next(Duration::from_secs(3)) {
             Ok(block) => block.ok_or("the receiver gives no samples")?,
             Err(_) => break,
@@ -86,110 +85,87 @@ fn run(arguments: &[String]) -> Result<(), Box<dyn Error>> {
         if block.gap_before != Gap::None {
             gaps += 1;
             tuner.restart(block.first_sample);
+            meter.restart();
         }
         if let Samples::U8(bytes) = block.samples() {
             let start = Instant::now();
             mpx.clear();
-            let first = tuner.next_output();
             tuner.process(bytes, &mut mpx);
-            time += start.elapsed();
-            signal.add(first, &mpx);
-            signal.add_level(tuner.station(), tuner.scale());
+            time[0] += start.elapsed();
+            let start = Instant::now();
+            meter.process(&mpx);
+            time[1] += start.elapsed();
+            level.add(tuner.station(), tuner.scale());
         }
     }
     receiver.stop();
-    if signal.values.is_empty() {
+    if level.samples == 0 {
         return Err("the receiver gave no samples".into());
     }
-    signal.print();
+    let length = level.samples as f64 / tuner.sample_rate();
+    println!("Time: {length:.2} s");
     println!(
-        "Tuner: {:.1} ms for 1 s of radio. Gaps: {gaps}",
-        time.as_secs_f64() * 1000.0 / signal.seconds()
+        "Level: {:.1} dB (0 dB is the maximum)",
+        10.0 * (level.power / level.samples as f64).log10()
+    );
+    print(&meter);
+    println!(
+        "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms. Gaps: {gaps}",
+        time[0].as_secs_f64() * 1000.0 / length,
+        time[1].as_secs_f64() * 1000.0 / length
     );
     Ok(())
 }
 
-/// The values of the complete signal.
-struct Signal {
-    rate: f64,
-    values: Vec<f64>,
-    /// The sums of the pilot. One sum has 0.1 s, so a small frequency error of
-    /// the crystal has no effect.
-    pilot: Vec<[f64; 2]>,
+/// The level of the station.
+#[derive(Default)]
+struct Level {
     power: f64,
-    powers: u64,
+    samples: u64,
 }
 
-impl Signal {
-    fn new(rate: f64) -> Self {
-        Self {
-            rate,
-            values: Vec::new(),
-            pilot: Vec::new(),
-            power: 0.0,
-            powers: 0,
-        }
-    }
-
-    fn seconds(&self) -> f64 {
-        self.values.len() as f64 / self.rate
-    }
-
-    fn add(&mut self, first: u64, mpx: &[f64]) {
-        let part = (self.rate / 10.0) as usize;
-        for (hz, n) in mpx.iter().zip(first..) {
-            if self.values.len().is_multiple_of(part) {
-                self.pilot.push([0.0; 2]);
-            }
-            self.values.push(*hz);
-            let (sin, cos) = (TAU * (PILOT_HZ / self.rate * n as f64).fract()).sin_cos();
-            if let Some([re, im]) = self.pilot.last_mut() {
-                *re += 2.0 * hz * cos / part as f64;
-                *im += 2.0 * hz * sin / part as f64;
-            }
-        }
-    }
-
-    fn add_level(&mut self, station: &[[i32; 2]], scale: f64) {
+impl Level {
+    fn add(&mut self, station: &[[i32; 2]], scale: f64) {
         for [i, q] in station {
             self.power += (f64::from(*i) * scale).powi(2) + (f64::from(*q) * scale).powi(2);
-            self.powers += 1;
         }
+        self.samples += station.len() as u64;
     }
+}
 
-    fn print(&self) {
-        let count = self.values.len() as f64;
-        let carrier = self.values.iter().sum::<f64>() / count;
-        let (mut low, mut high, mut power) = (0.0_f64, 0.0_f64, 0.0);
-        for hz in &self.values {
-            let deviation = hz - carrier;
-            low = low.min(deviation);
-            high = high.max(deviation);
-            power += deviation * deviation / count;
+fn print(meter: &Meter) {
+    let (Some(carrier), Some(pilot), Some(peaks)) =
+        (meter.carrier_hz(), meter.pilot(), meter.peaks())
+    else {
+        println!("The signal is too short for the measurements.");
+        return;
+    };
+    println!("Carrier: {carrier:+.1} Hz from the station frequency (no crystal correction)");
+    match pilot.frequency_hz {
+        Some(frequency) => println!(
+            "Pilot: {:.3} kHz, {frequency:.3} Hz (no crystal correction)",
+            pilot.deviation_hz / 1e3
+        ),
+        None => println!("Pilot: none"),
+    }
+    let kilohertz = |peaks: overseer_fm::modulation::Peaks| {
+        let (positive, negative) = (peaks.positive_hz / 1e3, peaks.negative_hz / 1e3);
+        format!("+{positive:.1} kHz and -{negative:.1} kHz, with the noise")
+    };
+    let statistics = meter.statistics();
+    println!("Largest deviation, last second: {}", kilohertz(peaks));
+    println!("Largest deviation, all: {}", kilohertz(statistics.peaks));
+    println!(
+        "Part of the time above 77 kHz: {:.1e}",
+        statistics.part_above(77)
+    );
+    if let Some(power) = meter.short_power_dbr() {
+        println!("MPX power, last second: {power:+.2} dBr");
+    }
+    match (meter.power_dbr(), meter.largest_power_dbr()) {
+        (Some(power), Some(largest)) => {
+            println!("MPX power, 60 s: {power:+.2} dBr, largest value {largest:+.2} dBr");
         }
-        // The last part is not complete.
-        let parts = (self.pilot.len() - 1).max(1);
-        let pilot = self.pilot[..parts]
-            .iter()
-            .map(|[re, im]| re.hypot(*im))
-            .sum::<f64>()
-            / parts as f64;
-        println!("Time: {:.2} s", self.seconds());
-        println!(
-            "Level: {:.1} dB (0 dB is the maximum)",
-            10.0 * (self.power / self.powers as f64).log10()
-        );
-        println!("Carrier: {carrier:+.0} Hz from the station frequency (no crystal correction)");
-        println!(
-            "Largest deviation: {:+.1} kHz and {:+.1} kHz, with the noise",
-            low / 1e3,
-            high / 1e3
-        );
-        println!("Pilot: {:.2} kHz", pilot / 1e3);
-        // 0 dBr is a sine with the peak deviation 19 kHz.
-        println!(
-            "MPX power: {:+.1} dBr in this time",
-            10.0 * (power / (19e3_f64.powi(2) / 2.0)).log10()
-        );
+        _ => println!("MPX power, 60 s: not sufficient time"),
     }
 }
