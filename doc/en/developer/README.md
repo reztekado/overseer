@@ -56,7 +56,7 @@ You can also do one check at a time:
 | `crates/overseer-cpu` | Selects the best processor instructions when the program starts |
 | `crates/overseer-dsp` | Filters, spectrum and resampling |
 | `crates/overseer-audio` | Loudness, true peak, levels, stereo and spectrum. Refer to [Audio measurements](audio-measurements.md), [Speech clarity](speech-clarity.md) and [Punch](punch.md) |
-| `crates/overseer-fm` | MPX, pilot, stereo and RDS |
+| `crates/overseer-fm` | MPX, pilot, stereo and RDS. Refer to [FM tuner](fm-tuner.md) |
 | `crates/overseer-rules` | Reads the limits, and compares the measurements with them |
 | `crates/overseer-input` | Streams, files and receivers |
 | `crates/overseer-sound` | Sound cards. Refer to [Sound cards](sound-cards.md) |
@@ -100,7 +100,7 @@ cargo run --release -p overseer-input --example rtlsdr_test -- 104.5
 
 On Windows, the dongle must have the USB driver WinUSB. Each user installs it with the tool Zadig.
 
-The first stage of the FM receiver is `overseer_dsp::decimate`. It selects the station and divides the sample rate by 5. `overseer_dsp::converter` measures the level and the overload of the 8-bit converter. After a gap, call `restart` before you process the next block.
+The first stage of the FM receiver is `overseer_dsp::decimate`. It selects the station and divides the sample rate by 5. `overseer_dsp::converter` measures the level and the overload of the 8-bit converter. After a gap, call `restart` before you process the next block. [FM tuner](fm-tuner.md) describes the next stage.
 
 ## Fast code
 

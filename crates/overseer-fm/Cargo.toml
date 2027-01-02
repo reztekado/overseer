@@ -8,5 +8,13 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+overseer-cpu = { path = "../overseer-cpu" }
+overseer-dsp = { path = "../overseer-dsp" }
+
+[dev-dependencies]
+overseer-input = { path = "../overseer-input" }
+overseer-sim = { path = "../overseer-sim" }
+
 [lints]
 workspace = true

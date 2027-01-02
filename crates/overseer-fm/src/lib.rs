@@ -2,4 +2,8 @@
 
 //! FM measurements: MPX, pilot, stereo and RDS.
 //!
-//! This crate has no functions yet.
+//! [`tuner`] gives the MPX signal of one station. The other measurements do not
+//! exist yet.
+
+pub mod demodulator;
+pub mod tuner;
