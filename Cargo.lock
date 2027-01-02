@@ -157,6 +157,12 @@ dependencies = [
 [[package]]
 name = "overseer-fm"
 version = "0.0.0"
+dependencies = [
+ "overseer-cpu",
+ "overseer-dsp",
+ "overseer-input",
+ "overseer-sim",
+]
 
 [[package]]
 name = "overseer-input"
