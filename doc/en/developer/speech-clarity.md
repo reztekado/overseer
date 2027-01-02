@@ -28,8 +28,10 @@ The speech loudness is the mean K-weighted power of the last 10 s, only from the
 
 A listener sets the volume for the programme. If the voice is then much quieter, the listener must change the volume, and this is a problem of the broadcast. Thus the loudness of the programme is the anchor:
 
-- The volume of the full signal has no effect. With noise 4 dB below the voice, the clarity at -20 dB agrees with that at 0 dB to 1 point.
+- The level of the full signal has no effect. With noise 4 dB below the voice, the clarity at -20 dB agrees with that at 0 dB to 1 point.
 - A voice that is much quieter than the programme gets a lower value. The networks alone do not do this: they gave 100 % to a clean voice 20 LU below the music.
+
+The level of the measurement is that of the channel. The maximum is 0 dB true peak for a stream, and a deviation of ±75 kHz for FM. The listening volume of overseer does not change it. Thus a decrease of the level during a measurement is a change of the broadcast, and not of the meter.
 
 The two values of the programme have different functions:
 
@@ -70,7 +72,7 @@ cargo run --release -p overseer-audio --example measure-wav -- file.wav speech/s
 
 ## Known limits
 
-- **A change of the input level has an effect for a long time.** LUFS-I starts when the measurement starts. If the input level decreases by 10 dB, the meter cannot know that this is not a fault of the broadcast, and the value of the voice stays low. Call `restart` after a change of the input level. A higher input level has no such effect.
+- **On an analog sound card input, a person can change the gain.** If the gain decreases during a measurement, LUFS-I keeps the value low for a long time. Call `restart` after such a change. This limit does not occur with streams and FM, because their level has a fixed maximum (refer to [The level of the voice](#the-level-of-the-voice)).
 - **LUFS-I also adapts.** After 60 s of music, a clean voice 10 LU lower had 22 % after 10 s, 34 % after 60 s, 61 % after 120 s and 82 % after 300 s. The time increases with the duration of the programme before the voice.
 - **Speech and music at the same time have one loudness.** If the voice is quiet below continuous music, `above_programme` does not show it. The networks find this problem.
 - **The first 0.4 s have no anchor.** The level of the signal can have a small effect on the first results.

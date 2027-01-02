@@ -1,4 +1,4 @@
-<!-- en: 9aeb7404651a74eb -->
+<!-- en: 45c8cd554c2a43dd -->
 # Clareza da fala
 
 O `SpeechMeter`, no crate `overseer-audio`, mede a clareza da fala em relação a música, ruído e distorção, e também o loudness da fala. O valor é menor se a voz estiver muito mais baixa que o programa. É uma estimativa com escala própria. Não é uma norma, por isso não há resultado de aprovação ou reprovação.
@@ -29,8 +29,10 @@ O loudness da fala é a potência média com ponderação K dos últimos 10 s, s
 
 O ouvinte ajusta o volume para o programa. Se depois a voz estiver muito mais baixa, o ouvinte precisa mudar o volume, e isso é um problema da transmissão. Por isso, o loudness do programa é a âncora:
 
-- O volume do sinal completo não tem efeito. Com ruído 4 dB abaixo da voz, a clareza em -20 dB concorda com a de 0 dB em até 1 ponto.
+- O nível do sinal completo não tem efeito. Com ruído 4 dB abaixo da voz, a clareza em -20 dB concorda com a de 0 dB em até 1 ponto.
 - Uma voz muito mais baixa que o programa recebe um valor menor. As redes sozinhas não fazem isso: elas davam 100 % a uma voz limpa 20 LU abaixo da música.
+
+O nível da medição é o do canal. O máximo é 0 dB true peak para um stream e um desvio de ±75 kHz para FM. O volume de escuta do overseer não o muda. Assim, uma diminuição do nível durante uma medição é uma mudança da transmissão, e não do medidor.
 
 Os dois valores do programa têm funções diferentes:
 
@@ -71,7 +73,7 @@ cargo run --release -p overseer-audio --example measure-wav -- arquivo.wav speec
 
 ## Limites conhecidos
 
-- **Uma mudança do nível de entrada tem efeito por muito tempo.** O LUFS-I começa quando a medição começa. Se o nível de entrada diminuir 10 dB, o medidor não pode saber que isso não é uma falha da transmissão, e o valor da voz fica baixo. Chame `restart` depois de uma mudança do nível de entrada. Um nível de entrada maior não tem esse efeito.
+- **Em uma entrada analógica de placa de som, uma pessoa pode mudar o ganho.** Se o ganho diminuir durante uma medição, o LUFS-I mantém o valor baixo por muito tempo. Chame `restart` depois dessa mudança. Esse limite não ocorre com streams e FM, porque o nível deles tem um máximo fixo (consulte [O nível da voz](#o-nível-da-voz)).
 - **O LUFS-I também se adapta.** Depois de 60 s de música, uma voz limpa 10 LU mais baixa teve 22 % depois de 10 s, 34 % depois de 60 s, 61 % depois de 120 s e 82 % depois de 300 s. O tempo aumenta com a duração do programa antes da voz.
 - **Fala e música ao mesmo tempo têm um só loudness.** Se a voz estiver baixa sob música contínua, `above_programme` não mostra isso. As redes encontram esse problema.
 - **Os primeiros 0,4 s não têm âncora.** O nível do sinal pode ter um pequeno efeito nos primeiros resultados.

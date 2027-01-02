@@ -12,7 +12,7 @@
 //! times.
 //!
 //! The networks and the scale are those of the earlier program Desvio75. The
-//! loudness of the programme (LUFS-L) is the anchor for the level: the volume
+//! loudness of the programme (LUFS-L) is the anchor for the level: the level
 //! of the full signal has no effect. A voice that is much quieter than LUFS-L or
 //! than the integrated loudness (LUFS-I) gets a lower value.
 
