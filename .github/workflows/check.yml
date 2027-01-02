@@ -74,6 +74,8 @@ jobs:
             cargo xtask docs
           fi
       - run: cargo xtask crates
+      # No job can store the compiled AAC library.
+      - run: cargo xtask workflows
       - name: Make sure that the source code of the C libraries has no changes
         run: sha256sum --check --strict --quiet native/SHA256SUMS
 
@@ -93,6 +95,7 @@ jobs:
       GIT_CONFIG_VALUE_1: "*"
     outputs:
       code: ${{ steps.find.outputs.code }}
+      aac: ${{ steps.find.outputs.aac }}
     steps:
       - name: Install Git
         run: dnf install --assumeyes --setopt=install_weak_deps=False git-core
@@ -100,20 +103,26 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      # A change of documents only does not compile the program. A change for the
-      # release branch always gets all the checks.
+      # A change of documents only does not compile the program. The real AAC
+      # library is tested only if the change can have an effect on it. After a
+      # merge, and for the release branch, all the checks operate.
       - id: find
         env:
           EVENT: ${{ github.event_name }}
         run: |
           code=true
+          aac=true
           if [ "$EVENT" = pull_request ] && [ "$TARGET_BRANCH" != release ]; then
             files=$(git diff --name-only HEAD^1 HEAD -- . ':(exclude)doc' ':(exclude,glob)**/*.md')
             echo "Changed files that are not documents:"
             echo "${files:-none}"
             [ -n "$files" ] || code=false
+            grep --quiet --extended-regexp \
+              '^(aac/|crates/overseer-aac-sys/|xtask/src/aac\.rs|rust-toolchain\.toml|\.github/)' \
+              <<< "$files" || aac=false
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "aac=$aac" >> "$GITHUB_OUTPUT"
 
   test:
     name: Code check and tests (${{ matrix.system }})
@@ -214,6 +223,15 @@ jobs:
       - name: Make and start the final program
         if: github.ref == 'refs/heads/release'
         run: cargo run --release --locked
+      # Other persons can read the cache. This must not find anything, because
+      # only the job "aac" compiles the decoder, on a different computer.
+      - name: Make sure that there is no compiled AAC decoder
+        run: |
+          files=$(find target ~/.cargo/registry \( -name 'libaac[.-]*' \
+            -o -name 'liboverseer_aac.*' -o -name 'overseer_aac.*' \
+            -o -name '*overseer-aac-*.so' -o -name '*overseer-aac-*.dll' \))
+          echo "${files:-none}"
+          [ -z "$files" ]
       # Cargo compares the times of the source files. In a new copy of the
       # repository, a changed file can be older than the cache, and Cargo then
       # uses the old result. Thus the cache must not contain our own crates.
@@ -231,11 +249,81 @@ jobs:
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+  # Compiles the real AAC library with the same commands as a user, and tests it.
+  # The library must not be public, so this job has no cache and stores no file.
+  # It disappears with the computer of the job. "cargo xtask workflows" refuses
+  # all actions here, but not the checkout action.
+  aac:
+    name: AAC library (${{ matrix.system }})
+    needs: changes
+    if: needs.changes.outputs.aac == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Fedora 44 x86_64
+            runner: ubuntu-26.04
+            container: quay.io/fedora/fedora:44
+            file: liboverseer-aac-linux-x64.so
+          - system: Fedora 45 x86_64
+            runner: ubuntu-26.04
+            container: quay.io/fedora/fedora:45
+            file: liboverseer-aac-linux-x64.so
+          - system: Fedora 44 aarch64
+            runner: ubuntu-26.04-arm
+            container: quay.io/fedora/fedora:44
+            file: liboverseer-aac-linux-arm64.so
+          - system: Fedora 45 aarch64
+            runner: ubuntu-26.04-arm
+            container: quay.io/fedora/fedora:45
+            file: liboverseer-aac-linux-arm64.so
+          - system: Windows Server 2022
+            runner: windows-2022
+            file: overseer-aac-windows-x64.dll
+          - system: Windows Server 2025
+            runner: windows-2025
+            file: overseer-aac-windows-x64.dll
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only the packages of aac/README.md, and thus the Rust version of Fedora.
+      - name: Compile the library on Fedora
+        if: matrix.container
+        run: |
+          dnf install --assumeyes --setopt=install_weak_deps=False cargo gcc
+          sh aac/build.sh "$RUNNER_TEMP"
+      # Only rustup and the programs of Windows, as on the computer of a user.
+      - name: Compile the library on Windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set "PATH=%USERPROFILE%\.cargo\bin;%SystemRoot%\System32;%SystemRoot%"
+          aac\build.cmd "%RUNNER_TEMP%"
+      # The tests are a part of overseer, and need its Rust version.
+      - name: Install rustup on Fedora
+        if: matrix.container
+        run: |
+          dnf install --assumeyes --setopt=install_weak_deps=False rustup
+          # GitHub changes HOME, but rustup-init must have the home folder of the user.
+          CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" HOME=/root \
+            rustup-init -y --no-modify-path --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install the Rust version of rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Test the library
+        env:
+          FILE: ${{ matrix.file }}
+        run: cargo xtask test-aac "$RUNNER_TEMP/$FILE"
+
   # The rules of the main and release branches require only this check. Thus
   # these rules stay the same when the list of systems above changes.
   all:
     name: All checks
-    needs: [rules, changes, test]
+    needs: [rules, changes, test, aac]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -245,9 +333,12 @@ jobs:
           RULES: ${{ needs.rules.result }}
           CHANGES: ${{ needs.changes.result }}
           TEST: ${{ needs.test.result }}
+          AAC: ${{ needs.aac.result }}
           CODE: ${{ needs.changes.outputs.code }}
+          AAC_CHANGED: ${{ needs.changes.outputs.aac }}
         run: |
           echo "rules: $RULES, changes: $CHANGES, test: $TEST, code: $CODE"
+          echo "aac: $AAC, aac changed: $AAC_CHANGED"
           [ "$RULES" = success ]
           [ "$CHANGES" = success ]
           # GitHub skips the tests only for a change of documents.
@@ -255,4 +346,10 @@ jobs:
             [ "$TEST" = skipped ]
           else
             [ "$TEST" = success ]
+          fi
+          # GitHub skips the AAC library if the change has no effect on it.
+          if [ "$AAC_CHANGED" = false ]; then
+            [ "$AAC" = skipped ]
+          else
+            [ "$AAC" = success ]
           fi

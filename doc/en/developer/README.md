@@ -46,6 +46,7 @@ You can also do one check at a time:
 | `cargo xtask test-alsa` | Tests the ALSA connection in the same way |
 | `cargo xtask test-aac` | Compiles and tests the separate AAC library. Refer to [AAC library](aac.md). It is not a part of `cargo xtask check` |
 | `cargo xtask docs` | Compares the English and the Portuguese documents |
+| `cargo xtask workflows` | Makes sure that GitHub cannot keep a compiled AAC library |
 | `cargo xtask crates` | Checks the crates, their licences and known security problems |
 
 ## Folders
