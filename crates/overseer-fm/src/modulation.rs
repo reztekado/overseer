@@ -35,6 +35,15 @@ const CLASS_HZ: f64 = 1000.0;
 /// The number of classes. The last one also contains all the higher values.
 const CLASSES: usize = 151;
 
+/// The largest error of [`Meter::carrier_hz`] in the tests, in Hz, without the
+/// error of the receiver clock: 2.4 Hz from a tone of 20 Hz with the deviation
+/// 75 kHz, and 1 Hz from the receiver noise. The sum is rounded up.
+pub const CARRIER_UNCERTAINTY_HZ: f64 = 4.0;
+
+/// The largest error of [`Pilot::frequency_hz`] in the tests, in Hz, without
+/// the error of the receiver clock.
+pub const PILOT_UNCERTAINTY_HZ: f64 = 0.005;
+
 /// Measures the MPX signal of the [tuner](crate::tuner). The sample rate must be
 /// approximately 480 kS/s.
 ///

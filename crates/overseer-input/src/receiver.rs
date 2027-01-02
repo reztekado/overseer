@@ -105,13 +105,44 @@ impl Settings {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CrystalError {
     /// The error in ppm. It is negative if the crystal is too slow. A station
-    /// then seems to be at a frequency that is too high.
+    /// then seems to be at a frequency that is too high. The program
+    /// kalibrate-rtl uses the same sign.
     pub ppm: f64,
-    /// The uncertainty of this value in ppm.
+    /// The uncertainty of this value in ppm. The real error is not more than
+    /// this distance from `ppm`.
     pub uncertainty_ppm: f64,
 }
 
 impl CrystalError {
+    /// The largest error in ppm that [`measured`](Self::measured) accepts. At
+    /// 108 MHz it is 16 kHz, and the FM tuner can operate up to 20 kHz.
+    pub const LARGEST_PPM: f64 = 150.0;
+
+    /// A value that the user measured, for example with kalibrate-rtl.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotPossible`] if the error is larger than
+    /// [`LARGEST_PPM`](Self::LARGEST_PPM), or if the uncertainty is not larger
+    /// than zero. No measurement is perfect.
+    pub fn measured(ppm: f64, uncertainty_ppm: f64) -> Result<Self, Error> {
+        if !(-Self::LARGEST_PPM..=Self::LARGEST_PPM).contains(&ppm) {
+            return Err(Error::NotPossible(format!(
+                "the crystal error must be from -{0} to {0} ppm, but it is {ppm}",
+                Self::LARGEST_PPM
+            )));
+        }
+        if !(uncertainty_ppm > 0.0 && uncertainty_ppm.is_finite()) {
+            return Err(Error::NotPossible(format!(
+                "the uncertainty of the crystal error must be larger than 0 ppm, but it is {uncertainty_ppm}"
+            )));
+        }
+        Ok(Self {
+            ppm,
+            uncertainty_ppm,
+        })
+    }
+
     /// The value for a receiver without a measured error: zero, with the
     /// tolerance of the crystal as the uncertainty.
     #[must_use]
@@ -175,5 +206,23 @@ mod tests {
         assert!((real.sample_rate - (2.4e6 - 6.384)).abs() < 1e-6);
         assert_eq!(real.gain_db, Some(20.7));
         assert!((slow.uncertainty_hz(100e6) - 26.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_measured_error_must_be_possible() {
+        let slow = CrystalError::measured(-2.66, 0.26).unwrap();
+        assert_eq!((slow.ppm, slow.uncertainty_ppm), (-2.66, 0.26));
+        for (ppm, uncertainty_ppm) in [
+            (-151.0, 1.0),
+            (151.0, 1.0),
+            (f64::NAN, 1.0),
+            (1.0, 0.0),
+            (1.0, -0.1),
+            (1.0, f64::NAN),
+            (1.0, f64::INFINITY),
+        ] {
+            let result = CrystalError::measured(ppm, uncertainty_ppm);
+            assert!(result.is_err(), "{ppm} {uncertainty_ppm}");
+        }
     }
 }

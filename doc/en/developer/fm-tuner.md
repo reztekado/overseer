@@ -37,6 +37,41 @@ cargo run --release -p overseer-fm --example fm-tuner -- 104.5 recording.bin 105
 
 It shows the level, the carrier, the pilot, the deviation and the MPX power. A recording must have a length of more than 2 s. These values are only for information.
 
+## Crystal error
+
+The crystal of the receiver controls each frequency. Its error is in ppm (parts per million): 1 ppm is 100 Hz at 100 MHz. The error is negative if the crystal is too slow. A station then seems to be at a frequency that is too high.
+
+If you measured the error, give it to the program together with its uncertainty:
+
+```
+cargo run --release -p overseer-fm --example fm-tuner -- 104.5 --ppm -2.66 0.26
+```
+
+The program corrects the centre and the sample rate, and shows the carrier with its uncertainty, for example `-54 Hz ±32 Hz`. The uncertainty is the sum of that of the crystal and 4 Hz for the measurement. Without `--ppm`, there is no correction, and the uncertainty is the tolerance of the crystal:
+
+| Receiver | Tolerance | At 100 MHz |
+|---|---|---|
+| RTL-SDR Blog dongle, if the dongle gives this name | 3 ppm | 300 Hz |
+| All other dongles and all recordings | 100 ppm | 10 kHz |
+
+Some RTL-SDR Blog V3 dongles give a different name. If you know that the dongle is such a V3, but you did not measure its error, use `--ppm 0 3`.
+
+In the code, use `CrystalError::measured` or `CrystalError::unknown`, and then `Settings::corrected`.
+
+### Measure the error
+
+The program [kalibrate-rtl](https://github.com/steve-m/kalibrate-rtl) compares the crystal with GSM base stations. Its last line is, for example, `average absolute error: -2.660 ppm`. Use this number without a change, because the sign is the same as in overseer. The source code of kalibrate-rtl and a test in `crates/overseer-input/tests/calculated_station.rs` agree on this.
+
+1. Operate the dongle until its temperature is stable.
+2. Measure two or more base stations.
+3. Use the mean of the results as the error.
+4. For the uncertainty, add these values:
+   - the largest distance between the mean and a result
+   - 0.05 ppm, the tolerance of a base station that the kalibrate-rtl guide gives
+   - the change that you expect from the temperature and the age of the crystal since the measurement.
+
+The line `average [min, max]` of kalibrate-rtl is in Hz. It shows only the noise of one measurement, and is not the full uncertainty.
+
 ## Accuracy
 
 The tests use calculated stations with known values:

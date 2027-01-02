@@ -8,15 +8,20 @@
 //! fm-tuner <station in MHz> <file> <centre in MHz>
 //! ```
 //!
+//! `--ppm <error> <uncertainty>` gives the measured error of the crystal, for
+//! example `--ppm -2.66 0.26`. Without it, the uncertainty of the frequencies
+//! comes from the tolerance of the crystal.
+//!
 //! The values are only for information. They have no comparison with limits.
 
 use std::error::Error;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use overseer_fm::{modulation::Meter, tuner::Tuner};
+use overseer_fm::modulation::{CARRIER_UNCERTAINTY_HZ, Meter, PILOT_UNCERTAINTY_HZ};
+use overseer_fm::tuner::Tuner;
 use overseer_input::receiver::{
-    Gap, Receiver, RecordedReceiver, RtlSdrReceiver, Samples, Settings, Wanted, queue,
+    CrystalError, Gap, Receiver, RecordedReceiver, RtlSdrReceiver, Samples, Settings, Wanted, queue,
 };
 
 const SAMPLE_RATE: f64 = 2.4e6;
@@ -24,19 +29,33 @@ const SAMPLE_RATE: f64 = 2.4e6;
 const OFFSET_HZ: f64 = 600e3;
 
 fn main() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    match run(&arguments) {
+    let mut arguments: Vec<String> = std::env::args().skip(1).collect();
+    match measured_error(&mut arguments).and_then(|crystal| run(&arguments, crystal)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("ERROR: {error}");
             eprintln!("Use: fm-tuner <station in MHz> [gain in dB] [seconds]");
             eprintln!("  or: fm-tuner <station in MHz> <file> <centre in MHz>");
+            eprintln!("Measured error of the crystal: --ppm <error> <uncertainty>");
             ExitCode::FAILURE
         }
     }
 }
 
-fn run(arguments: &[String]) -> Result<(), Box<dyn Error>> {
+/// Takes the option `--ppm` and its two values out of the arguments.
+fn measured_error(arguments: &mut Vec<String>) -> Result<Option<CrystalError>, Box<dyn Error>> {
+    let Some(start) = arguments.iter().position(|x| x == "--ppm") else {
+        return Ok(None);
+    };
+    if arguments.len() < start + 3 {
+        return Err("--ppm needs the error and its uncertainty".into());
+    }
+    let values: Vec<String> = arguments.drain(start..start + 3).collect();
+    let crystal = CrystalError::measured(values[1].parse()?, values[2].parse()?)?;
+    Ok(Some(crystal))
+}
+
+fn run(arguments: &[String], measured: Option<CrystalError>) -> Result<(), Box<dyn Error>> {
     let number = |n: usize, other: f64| arguments.get(n).map_or(Ok(other), |x| x.parse::<f64>());
     let station_hz = arguments
         .first()
@@ -65,6 +84,8 @@ fn run(arguments: &[String]) -> Result<(), Box<dyn Error>> {
         sample_rate: SAMPLE_RATE,
         gain_db: if is_file { 0.0 } else { number(1, 20.7)? },
     })?;
+    let crystal = measured.unwrap_or_else(|| CrystalError::unknown(receiver.describe()));
+    let settings = settings.corrected(crystal);
     let mut tuner = Tuner::new(
         station_hz,
         settings.centre_hz,
@@ -108,7 +129,17 @@ fn run(arguments: &[String]) -> Result<(), Box<dyn Error>> {
         "Level: {:.1} dB (0 dB is the maximum)",
         10.0 * (level.power / level.samples as f64).log10()
     );
-    print(&meter);
+    match measured {
+        Some(_) => println!(
+            "Crystal error: {:+} ppm ±{} ppm, measured",
+            crystal.ppm, crystal.uncertainty_ppm
+        ),
+        None => println!(
+            "Crystal error: not measured, ±{} ppm possible",
+            crystal.uncertainty_ppm
+        ),
+    }
+    print(&meter, station_hz, crystal);
     println!(
         "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms. Gaps: {gaps}",
         time[0].as_secs_f64() * 1000.0 / length,
@@ -133,18 +164,24 @@ impl Level {
     }
 }
 
-fn print(meter: &Meter) {
+fn print(meter: &Meter, station_hz: f64, crystal: CrystalError) {
     let (Some(carrier), Some(pilot), Some(peaks)) =
         (meter.carrier_hz(), meter.pilot(), meter.peaks())
     else {
         println!("The signal is too short for the measurements.");
         return;
     };
-    println!("Carrier: {carrier:+.1} Hz from the station frequency (no crystal correction)");
+    let uncertainty = crystal.uncertainty_hz(station_hz) + CARRIER_UNCERTAINTY_HZ;
+    println!(
+        "Carrier: {:.6} MHz, {carrier:+.0} Hz ±{:.0} Hz from the station frequency",
+        (station_hz + carrier) / 1e6,
+        uncertainty.ceil()
+    );
     match pilot.frequency_hz {
         Some(frequency) => println!(
-            "Pilot: {:.3} kHz, {frequency:.3} Hz (no crystal correction)",
-            pilot.deviation_hz / 1e3
+            "Pilot: {:.3} kHz, {frequency:.3} Hz ±{:.3} Hz",
+            pilot.deviation_hz / 1e3,
+            crystal.uncertainty_hz(frequency) + PILOT_UNCERTAINTY_HZ
         ),
         None => println!("Pilot: none"),
     }
