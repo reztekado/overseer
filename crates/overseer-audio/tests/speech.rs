@@ -72,8 +72,7 @@ fn mix(above_noise: Option<f32>, level: f32) -> Vec<f32> {
 }
 
 /// The volume of the full signal has no effect, and noise decreases the
-/// clarity. Without the anchor, the mix with 4 dB had 56 % at 0 dB and 12 % at
-/// -20 dB.
+/// clarity.
 #[test]
 fn noise_changes_the_clarity_and_the_volume_does_not() {
     let clarity = |above_noise| {
@@ -93,9 +92,9 @@ fn noise_changes_the_clarity_and_the_volume_does_not() {
         usual.clarity
     };
     let [clean, little, much] = [None, Some(10.0), Some(4.0)].map(clarity);
-    assert!(clean > 90.0, "{clean}");
-    assert!((70.0..85.0).contains(&little), "{little}");
-    assert!((45.0..65.0).contains(&much), "{much}");
+    assert!((75.0..85.0).contains(&clean), "{clean}");
+    assert!((60.0..clean - 5.0).contains(&little), "{little}");
+    assert!((45.0..little - 5.0).contains(&much), "{much}");
 }
 
 /// A voice that is much quieter than the programme before it gets a low value.
@@ -120,19 +119,19 @@ fn a_quiet_voice_after_a_loud_programme_decreases_the_clarity() {
         [results[17].unwrap(), results[33].unwrap()]
     };
     let [start, _] = after_a_loud_programme(0.0);
-    assert!(start.clarity > 85.0, "{start:?}");
+    assert!(start.clarity > 70.0, "{start:?}");
     let [start, end] = after_a_loud_programme(-12.0);
     assert!(
-        start.clarity < 50.0 && start.above_programme < -9.0,
+        start.clarity < 40.0 && start.above_programme < -9.0,
         "{start:?}"
     );
     assert!(
-        end.clarity < 80.0 && (-10.0..-6.0).contains(&end.above_programme),
+        end.clarity < 65.0 && (-10.0..-6.0).contains(&end.above_programme),
         "{end:?}"
     );
     let alone = measure(&at_48_khz(&mix(None, -12.0), 22))[21].unwrap();
     assert!(
-        alone.clarity > 85.0 && alone.above_programme > -2.0,
+        alone.clarity > 70.0 && alone.above_programme > -2.0,
         "{alone:?}"
     );
 }

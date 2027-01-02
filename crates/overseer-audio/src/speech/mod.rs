@@ -11,9 +11,10 @@
 //! speech, these change quickly. Music or noise makes them similar at all
 //! times.
 //!
-//! The networks and the scale are those of the earlier program Desvio75. The
-//! loudness of the programme (LUFS-L) is the anchor for the level: the level
-//! of the full signal has no effect. A voice that is much quieter than LUFS-L or
+//! The networks are those of the earlier program Desvio75. The scale follows the
+//! speech transmission index (STI) of IEC 60268-16. The loudness of the
+//! programme (LUFS-L) is the anchor for the level: the level of the full signal
+//! has no effect. A voice that is much quieter than LUFS-L or
 //! than the integrated loudness (LUFS-I) gets a lower value.
 
 mod detector;
@@ -314,16 +315,18 @@ impl SpeechMeter {
     }
 }
 
-/// The mean distance of the speech sounds in 0.36 s to 0.81 s, as a value from
-/// 0 % to 100 %.
+/// The mean distance of the speech sounds in 0.36 s to 0.81 s, as a value in
+/// percent.
 ///
-/// The scale comes from a test with 64 mixes of speech and music or noise. The
-/// mean distance was 7.1 with a voice 20 dB above the background, 5.3 with 4 dB
-/// and 3.1 with -5 dB. There was no comparison with listeners.
+/// The scale follows the speech transmission index (STI) of IEC 60268-16, where
+/// 100 % is an STI of 1. It is a straight line through the values of 14 voices
+/// with known steady noise and reverberation. The error is 0.08 (RMS) for a
+/// voice that is not in the calculation. There was no comparison with
+/// listeners.
 fn clarity(distance: f64) -> f64 {
-    const RANGE: [f64; 2] = [1.8, 8.3];
-    let [low, high] = RANGE;
-    (100.0 * (distance - low) / (high - low)).clamp(0.0, 100.0)
+    const LOWEST: f64 = 20.0;
+    const SLOPE: f64 = 7.3;
+    (LOWEST + SLOPE * distance).min(100.0)
 }
 
 /// The part of the clarity that stays if the speech has a different loudness
