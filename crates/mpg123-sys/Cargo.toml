@@ -4,9 +4,14 @@ description = "Interface to the mpg123 C library"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+# This crate contains the source code of the library libmpg123.
+license = "AGPL-3.0-only AND LGPL-2.1-only"
 repository.workspace = true
 publish.workspace = true
+links = "overseer_mpg123"
+
+[build-dependencies]
+cc.workspace = true
 
 # This crate can contain unsafe code, because it calls a C library.
 # Thus it does not use the lints of the workspace, which refuse unsafe code.

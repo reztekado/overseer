@@ -2,4 +2,5 @@
 
 //! Inputs: streams, files and receivers.
 
+pub mod mp3;
 pub mod receiver;

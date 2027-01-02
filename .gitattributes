@@ -8,6 +8,7 @@ crates/*/vendor/** -text linguist-vendored
 # The Windows command line needs its own line ends.
 *.cmd text eol=crlf
 *.aac binary
+*.mp3 binary
 *.safetensors binary
 *.wav binary
 *.loas binary
