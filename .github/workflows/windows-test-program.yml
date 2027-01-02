@@ -19,7 +19,7 @@ jobs:
           rustup toolchain install && rustup target add x86_64-pc-windows-gnu
           cargo build --release --locked -p overseer-sound --example sound-card-test --target x86_64-pc-windows-gnu
           mv target/x86_64-pc-windows-gnu/release/examples/sound-card-test.exe gnu.exe
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: {name: gnu, path: gnu.exe, retention-days: 1}
   windows:
     needs: cross
@@ -29,12 +29,12 @@ jobs:
         runner: [windows-2022, windows-2025]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
-    defaults: {run: {shell: bash}}
+    defaults: {run: {shell: "bash +e {0}"}}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: {name: gnu}
       - name: Program of the cross compiler
         run: |
@@ -50,6 +50,6 @@ jobs:
           mv target/x86_64-pc-windows-msvc/release/examples/sound-card-test.exe sound-card-test-3.exe
           ./sound-card-test-3.exe; echo "result $?"
           ./sound-card-test-3.exe tone; echo "result $?"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.runner == 'windows-2022'
         with: {name: msvc, path: sound-card-test-3.exe, retention-days: 1}
