@@ -89,6 +89,9 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "mpg123-sys"
 version = "0.0.0"
+dependencies = [
+ "cc",
+]
 
 [[package]]
 name = "num-integer"
@@ -169,6 +172,7 @@ dependencies = [
 name = "overseer-input"
 version = "0.0.0"
 dependencies = [
+ "mpg123-sys",
  "overseer-dsp",
  "overseer-sim",
  "rtlsdr-sys",
