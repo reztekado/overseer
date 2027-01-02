@@ -1,0 +1,280 @@
+# Makes the files for tests by persons, and publishes them in the releases.
+#
+# The workflow "Check" starts this one after each merge into the main branch, if
+# all its checks pass. The one release "test" always has the newest files. It is
+# not a final version: those come only from the "release" branch.
+#
+# A change of this workflow also starts it, but then it publishes nothing.
+# It never uses a cache.
+name: Test build
+
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - .github/workflows/test-build.yml
+      - xtask/src/package.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  # The files for Linux come from the oldest supported Fedora release, so that
+  # they also operate on the newer one.
+  programs:
+    name: Make the programs (${{ matrix.system }})
+    strategy:
+      matrix:
+        include:
+          - system: linux-x64
+            runner: ubuntu-26.04
+            container: quay.io/fedora/fedora:44
+          - system: linux-arm64
+            runner: ubuntu-26.04-arm
+            container: quay.io/fedora/fedora:44
+          - system: windows-x64
+            runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The published files must not contain the logo.
+      - name: Remove the restricted files
+        run: rm -r restricted
+      - name: Install the Fedora packages
+        if: matrix.container
+        run: |
+          dnf install --assumeyes --setopt=install_weak_deps=False gcc rustup zip \
+            pipewire-devel pipewire-jack-audio-connection-kit-devel
+          # GitHub changes HOME, but rustup-init must have the home folder of the user.
+          CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" HOME=/root \
+            rustup-init -y --no-modify-path --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install the Rust version of rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Make the programs
+        run: cargo xtask package files
+      - name: Make the zip file
+        working-directory: files
+        env:
+          NAME: overseer-test-${{ matrix.system }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a -tzip "$NAME.zip" "$NAME"
+          else
+            zip --quiet --recurse-paths "$NAME.zip" "$NAME"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: overseer-test-${{ matrix.system }}
+          path: files/*.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  # The AAC library has its own zip file, because its licence does not agree
+  # with the GPL. Only this job can store it: refer to "cargo xtask workflows".
+  aac:
+    name: Make the AAC library (${{ matrix.system }})
+    strategy:
+      matrix:
+        include:
+          - system: linux-x64
+            runner: ubuntu-26.04
+            container: quay.io/fedora/fedora:44
+            file: liboverseer-aac-linux-x64.so
+          - system: linux-arm64
+            runner: ubuntu-26.04-arm
+            container: quay.io/fedora/fedora:44
+            file: liboverseer-aac-linux-arm64.so
+          - system: windows-x64
+            runner: windows-2022
+            file: overseer-aac-windows-x64.dll
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Fedora packages
+        if: matrix.container
+        run: |
+          dnf install --assumeyes --setopt=install_weak_deps=False gcc rustup zip
+          # GitHub changes HOME, but rustup-init must have the home folder of the user.
+          CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" HOME=/root \
+            rustup-init -y --no-modify-path --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install the Rust version of rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Compile the library on Fedora
+        if: matrix.container
+        run: sh aac/build.sh "$RUNNER_TEMP"
+      - name: Compile the library on Windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set "PATH=%USERPROFILE%\.cargo\bin;%SystemRoot%\System32;%SystemRoot%"
+          aac\build.cmd "%RUNNER_TEMP%"
+      - name: Add the licences and the source code
+        env:
+          FILE: ${{ matrix.file }}
+        run: cargo xtask package-aac "$RUNNER_TEMP/$FILE" files
+      - name: Make the zip file
+        working-directory: files
+        env:
+          NAME: overseer-aac-${{ matrix.system }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a -tzip "$NAME.zip" "$NAME"
+          else
+            zip --quiet --recurse-paths "$NAME.zip" "$NAME"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: overseer-aac-${{ matrix.system }}
+          path: files/*.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  # Opens the same zip files that a person downloads, on each target system, and
+  # starts each program. Nothing for developers is installed there.
+  start:
+    name: Start the programs (${{ matrix.name }})
+    needs: [programs, aac]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Fedora 44 x86_64
+            system: linux-x64
+            runner: ubuntu-26.04
+            container: quay.io/fedora/fedora:44
+          - name: Fedora 45 x86_64
+            system: linux-x64
+            runner: ubuntu-26.04
+            container: quay.io/fedora/fedora:45
+          - name: Fedora 44 aarch64
+            system: linux-arm64
+            runner: ubuntu-26.04-arm
+            container: quay.io/fedora/fedora:44
+          - name: Fedora 45 aarch64
+            system: linux-arm64
+            runner: ubuntu-26.04-arm
+            container: quay.io/fedora/fedora:45
+          - name: Windows Server 2022
+            system: windows-x64
+            runner: windows-2022
+          - name: Windows Server 2025
+            system: windows-x64
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 15
+    steps:
+      - name: Install unzip
+        if: matrix.container
+        run: dnf install --assumeyes --setopt=install_weak_deps=False unzip
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: overseer-*-${{ matrix.system }}
+          merge-multiple: true
+      - name: Start each program
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          for file in *.zip; do
+            if [ "$RUNNER_OS" = Windows ]; then 7z x "$file"; else unzip -q "$file"; fi
+          done
+          cd "overseer-test-$SYSTEM"
+          ls -l
+          # The programs must not contain the AAC library.
+          [ -z "$(find . -name '*overseer-aac-*')" ]
+          # Without parameters, a program shows its instructions, with code 0, 1
+          # or 2. A program that the system cannot start has a larger code.
+          count=0
+          for program in *; do
+            case "$program" in
+              *.txt | *.safetensors | licenses) continue ;;
+              overseer | overseer.exe) parameter=--version ;;
+              *) parameter= ;;
+            esac
+            echo "::group::$program $parameter"
+            code=0
+            "./$program" $parameter < /dev/null || code=$?
+            echo "::endgroup::"
+            echo "$program: code $code"
+            [ "$code" -le 2 ]
+            count=$((count + 1))
+          done
+          [ "$count" -ge 9 ]
+          ./overseer measure sim:tone --time 5s < /dev/null
+          # As the user does it: the library goes next to the programs.
+          cp "../overseer-aac-$SYSTEM/"*overseer-aac-* .
+          ./aac-test < /dev/null
+
+  publish:
+    name: Publish the files
+    needs: start
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: overseer-*
+          merge-multiple: true
+          path: files
+      # A new release in place of the old one, so that its date is correct and
+      # no old file stays. The names of the files never change, so links stay good.
+      - name: Replace the test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # If main has a newer commit, its own run replaces the release. GitHub
+          # also refuses a release of an old commit if the workflows changed.
+          newest=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [ "$newest" != "$GITHUB_SHA" ]; then
+            echo "::notice::The main branch has a newer commit: $newest"
+            exit 0
+          fi
+          cd files
+          sha256sum -- *.zip | tee SHA256SUMS.txt
+          [ "$(wc -l < SHA256SUMS.txt)" -eq 6 ]
+          commit="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+          pages="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/doc"
+          cat > ../notes.md <<END
+          Files for tests, from the commit [${GITHUB_SHA::7}]($commit). GitHub replaces them after each change of the \`main\` branch. This is not a final version.
+
+          | System | Programs | AAC library (optional) |
+          |---|---|---|
+          | Windows 10 and 11 | \`overseer-test-windows-x64.zip\` | \`overseer-aac-windows-x64.zip\` |
+          | Fedora 44 and 45, usual PC | \`overseer-test-linux-x64.zip\` | \`overseer-aac-linux-x64.zip\` |
+          | Fedora 44 and 45, Raspberry Pi | \`overseer-test-linux-arm64.zip\` | \`overseer-aac-linux-arm64.zip\` |
+
+          Instructions: [English]($pages/en/user/test-programs.md), [português]($pages/pt/user/test-programs.md)
+
+          The AAC library has a different licence, and that licence gives no patent licence. Read \`AAC-NOTICE.txt\` in its zip file before you use it.
+          END
+          if gh release view test > /dev/null 2>&1; then
+            gh release delete test --cleanup-tag --yes
+          fi
+          gh release create test --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Test build" --notes-file ../notes.md -- *.zip SHA256SUMS.txt

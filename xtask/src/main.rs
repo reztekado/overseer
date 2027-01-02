@@ -10,6 +10,7 @@ mod alsa;
 mod crates;
 mod docs;
 mod jack;
+mod package;
 mod pipewire;
 
 use std::path::{Path, PathBuf};
@@ -30,7 +31,14 @@ Commands:
   test-aac        Compile the separate AAC library, and test it. This downloads
                   its source code. Read aac/README.md first
   test-aac <file> Test an AAC library that is already compiled
-  workflows       Make sure that GitHub cannot keep a compiled AAC library
+  package <folder>
+                  Make the final programs, and put them in the folder with their
+                  licence texts
+  package-aac <file> <folder>
+                  Put a compiled AAC library in the folder with its licence texts
+                  and its source code
+  workflows       Make sure that GitHub keeps a compiled AAC library only for the
+                  separate file of the test build, and never in a cache
   docs            Compare the English and the Portuguese documents
   docs --strict   As docs, but a page that is not current is an error
   docs --accept   Record that all the Portuguese pages are current
@@ -69,6 +77,10 @@ fn run(args: &[&str]) -> Result {
         ["test-alsa"] => alsa::test(&root),
         ["test-aac"] => aac::test(&root),
         ["test-aac", library] => aac::test_library(&root, Path::new(library)),
+        ["package", folder] => package::programs(&root, Path::new(folder)),
+        ["package-aac", library, folder] => {
+            package::aac(&root, Path::new(library), Path::new(folder))
+        }
         ["workflows"] => aac::check_workflows(&root),
         ["docs"] => docs::check(&root, false),
         ["docs", "--strict"] => docs::check(&root, true),

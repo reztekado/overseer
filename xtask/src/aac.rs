@@ -2,9 +2,9 @@
 
 //! Compiles the separate AAC library, and tests the connection to it.
 //!
-//! The compiled library must not be public. On your computer, it stays in the
-//! folder `target`. On GitHub, it disappears with the computer of the job, and
-//! [`check_workflows`] makes sure that no job can keep it.
+//! On GitHub, only the test build can keep the compiled library, for its own
+//! file in the releases. [`check_workflows`] makes sure that no other job keeps it,
+//! and that it is never in a cache.
 
 use std::path::{Path, absolute};
 
@@ -12,6 +12,9 @@ use crate::{Result, cargo_command, list, read, run_command};
 
 /// Text that shows that a job compiles the real library or uses it.
 const MARKS: [&str; 3] = ["aac/build", "aac\\build", "test-aac"];
+
+/// The workflow that publishes the library in a file of its own.
+const TEST_BUILD: &str = "test-build.yml";
 
 /// Compiles the library, and tests it.
 pub fn test(root: &Path) -> Result {
@@ -55,11 +58,13 @@ pub fn test_library(root: &Path, library: &Path) -> Result {
 }
 
 /// Makes sure that a job with the real library uses no action that can store
-/// files. Only the checkout action is permitted there.
+/// files. Only the checkout action is permitted there. The test build can also
+/// give the library to its next job, but no workflow can put it in a cache.
 pub fn check_workflows(root: &Path) -> Result {
     let mut problems = Vec::new();
     for path in list(&root.join(".github").join("workflows"))? {
-        for problem in problems_of(&read(&path)?) {
+        let publishes = path.file_name().is_some_and(|name| name == TEST_BUILD);
+        for problem in problems_of(&read(&path)?, publishes) {
             problems.push(format!("{}: {problem}", path.display()));
         }
     }
@@ -70,7 +75,7 @@ pub fn check_workflows(root: &Path) -> Result {
     }
 }
 
-fn problems_of(workflow: &str) -> Vec<String> {
+fn problems_of(workflow: &str, publishes: bool) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, lines) in jobs(workflow) {
         if !lines
@@ -83,6 +88,7 @@ fn problems_of(workflow: &str) -> Vec<String> {
             let line = line.trim_start_matches("- ");
             if let Some(action) = line.strip_prefix("uses:").map(str::trim)
                 && !action.starts_with("actions/checkout@")
+                && !(publishes && action.starts_with("actions/upload-artifact@"))
             {
                 problems.push(format!(
                     "the job {name} has the real AAC library, so it must not use {action}"
@@ -130,7 +136,7 @@ jobs:
 
     #[test]
     fn a_job_with_the_library_can_use_checkout() {
-        assert!(problems_of(WORKFLOW).is_empty());
+        assert!(problems_of(WORKFLOW, false).is_empty());
     }
 
     #[test]
@@ -140,10 +146,17 @@ jobs:
                 format!("      - uses: {action}\n"),
                 format!("      - name: Save\n        uses: {action}\n"),
             ] {
-                let problems = problems_of(&(WORKFLOW.to_owned() + &step));
+                let problems = problems_of(&(WORKFLOW.to_owned() + &step), false);
                 assert_eq!(problems.len(), 1, "{step}");
                 assert!(problems[0].contains(action));
             }
         }
+    }
+
+    #[test]
+    fn the_test_build_can_store_the_library_but_not_in_a_cache() {
+        let step = |action| format!("{WORKFLOW}      - uses: {action}\n");
+        assert!(problems_of(&step("actions/upload-artifact@1"), true).is_empty());
+        assert_eq!(problems_of(&step("actions/cache/save@1"), true).len(), 1);
     }
 }

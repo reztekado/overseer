@@ -7,6 +7,7 @@
 #
 # The releases come from the "release" branch. A run on that branch never reads
 # or writes a cache, does all the checks, and also makes the final program.
+# Only the test build comes from the main branch: refer to test-build.yml.
 name: Check
 
 on:
@@ -74,7 +75,7 @@ jobs:
             cargo xtask docs
           fi
       - run: cargo xtask crates
-      # No job can store the compiled AAC library.
+      # Only the test build can store the compiled AAC library.
       - run: cargo xtask workflows
       - name: Make sure that the source code of the C libraries has no changes
         run: sha256sum --check --strict --quiet native/SHA256SUMS
@@ -251,9 +252,9 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # Compiles the real AAC library with the same commands as a user, and tests it.
-  # The library must not be public, so this job has no cache and stores no file.
-  # It disappears with the computer of the job. "cargo xtask workflows" refuses
-  # all actions here, but not the checkout action.
+  # This job has no cache and stores no file. The library disappears with the
+  # computer of the job. "cargo xtask workflows" refuses all actions here, but not
+  # the checkout action. The published library comes from test-build.yml.
   aac:
     name: AAC library (${{ matrix.system }})
     needs: changes
@@ -354,3 +355,12 @@ jobs:
           else
             [ "$AAC" = success ]
           fi
+
+  # After a merge, publishes new files for tests in the releases.
+  test-build:
+    name: Test build
+    needs: all
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/test-build.yml

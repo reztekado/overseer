@@ -14,6 +14,8 @@ The project is in an early phase. The measurements, the receivers and the decode
 - English: [user guide](doc/en/user/README.md), [developer guide](doc/en/developer/README.md)
 - Português: [guia do usuário](doc/pt/user/README.md), [guia do desenvolvedor](doc/pt/developer/README.md)
 
+Programs for tests: [English](doc/en/user/test-programs.md), [português](doc/pt/user/test-programs.md)
+
 ## License
 
 Copyright (C) 2026 reztek (GitHub: [reztekado](https://github.com/reztekado))
