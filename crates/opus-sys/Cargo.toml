@@ -1,0 +1,22 @@
+[package]
+name = "opus-sys"
+description = "Interface to the libopus C library, for Opus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# This crate contains the source code of the decoder of libopus.
+license = "AGPL-3.0-only AND BSD-3-Clause"
+repository.workspace = true
+publish.workspace = true
+links = "overseer_opus"
+
+[build-dependencies]
+cc.workspace = true
+
+# This crate can contain unsafe code, because it calls a C library.
+# Thus it does not use the lints of the workspace, which refuse unsafe code.
+[lints.rust]
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

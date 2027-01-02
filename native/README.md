@@ -14,6 +14,8 @@ The checks on GitHub do the same comparison.
 |---|---|---|---|---|
 | Osmocom rtl-sdr | 2.0.3 | GPL-2.0-or-later | `rtlsdr-sys` | [rtlsdr.md](rtlsdr.md) |
 | libusb | 1.0.30 | LGPL-2.1-or-later | `rtlsdr-sys` | [rtlsdr.md](rtlsdr.md) |
+| libFLAC, the decoder | 1.5.0 | BSD-3-Clause | `flac-sys` | [flac.md](flac.md) |
+| libopus, the decoder | 1.6.1 | BSD-3-Clause | `opus-sys` | [opus.md](opus.md) |
 | mpg123 (libmpg123) | 1.34.1 | LGPL-2.1-only | `mpg123-sys` | [mpg123.md](mpg123.md) |
 | Steinberg ASIO SDK, 3 interface files | 2.3.5 | GPL-3.0-only | `overseer-asio-sys` | [asio.md](asio.md) |
 

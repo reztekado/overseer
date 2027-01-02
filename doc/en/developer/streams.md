@@ -17,7 +17,7 @@ The last three parts are in `crates/overseer-input/src/stream.rs`.
 
 1. Open one `Reader` for each station, and call `next` in the thread that measures.
 2. For `Connected`, call `Decoder::connected`.
-3. For `Data`, call `Decoder::decode`. It gives the format one time, and then the samples.
+3. For `Data`, call `Decoder::decode`. It gives the format, and then the samples. FLAC and Opus streams contain their titles in the audio data, and the decoder also gives these.
 4. Do not measure samples with an `interruption`. Before the next correct samples, call `restart` of the meter.
 5. If the sample rate, the number of channels or the codec changes, start a new meter.
 6. For `NotDecoded`, the audio results are "Not measured", and never Pass.
@@ -59,7 +59,9 @@ The format comes from the data. `Format::agrees_with` compares it with the type 
 |---|---|
 | MP3 | Measured. Refer to [MP3 decoder](mp3.md) |
 | AAC and HE-AAC with ADTS or LOAS headers | Measured, if the user has the [AAC library](aac.md) |
-| MPEG layer II, FLAC, WebM, MP4, and Ogg with Opus, FLAC or Vorbis | Recognized, but not supported yet |
+| FLAC, with and without Ogg | Measured. Refer to [FLAC and Opus decoders](flac-opus.md) |
+| Opus in Ogg | Measured. Refer to [FLAC and Opus decoders](flac-opus.md) |
+| MPEG layer II, WebM, MP4, and Ogg with Vorbis | Recognized, but not supported yet |
 
 ## Losses
 
@@ -105,6 +107,6 @@ cargo run --release -p overseer-input --example stream-test -- <address> [--time
 
 It shows the connection, the titles, the faults and the loudness. Do not add recordings of real stations to the repository.
 
-On 2027-01-02, we read 8 streams of 6 stations with this program, through a proxy: MP3 with 24, 44.1 and 48 kHz, AAC-LC, HE-AAC v2 and FLAC. For 34 s of one MP3 station, the integrated loudness and the true peak agree with FFmpeg to 0.1 dB.
+On 2027-01-02, we read 8 streams of 6 stations with this program, through a proxy: MP3 with 24, 44.1 and 48 kHz, AAC-LC, HE-AAC v2 and FLAC. For 34 s of one MP3 station, the integrated loudness and the true peak agree with FFmpeg to 0.1 dB. After the addition of FLAC and Opus, we read 9 streams of 7 stations: 3 with Opus, 5 with FLAC in Ogg, and 1 with FLAC without a container.
 
 These tests are not done yet: a real old Shoutcast server, xHE-AAC in a stream, operation for many hours, and a Raspberry Pi.
