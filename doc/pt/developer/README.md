@@ -1,4 +1,4 @@
-<!-- en: 093877761217fcde -->
+<!-- en: 0587558fb1e6a41a -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -19,7 +19,7 @@
    cargo install --locked cargo-deny@0.22.3
    ```
 
-Para iniciar o programa, use `cargo run`.
+Para iniciar o programa, use `cargo run`. Para dar um comando a ele, escreva-o depois de dois hífens, por exemplo `cargo run -- measure sim:tone --time 10s`.
 
 ## Faça as verificações
 
@@ -54,7 +54,7 @@ Você também pode fazer uma verificação de cada vez:
 
 | Pasta | Conteúdo |
 |---|---|
-| `crates/overseer` | O programa: linha de comando e início |
+| `crates/overseer` | O programa: linha de comando, arquivo de configuração, logs, inicialização e parada. Consulte [Programa principal](core.md) |
 | `crates/overseer-cpu` | Seleciona as melhores instruções do processador quando o programa inicia |
 | `crates/overseer-dsp` | Filtros, espectro e reamostragem |
 | `crates/overseer-audio` | Loudness, true peak, níveis, estéreo e espectro. Consulte [Medições de áudio](audio-measurements.md), [Clareza da fala](speech-clarity.md) e [Punch](punch.md) |

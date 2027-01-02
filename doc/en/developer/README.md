@@ -18,7 +18,7 @@
    cargo install --locked cargo-deny@0.22.3
    ```
 
-To start the program, use `cargo run`.
+To start the program, use `cargo run`. To give it a command, write it after two hyphens, for example `cargo run -- measure sim:tone --time 10s`.
 
 ## Do the checks
 
@@ -53,7 +53,7 @@ You can also do one check at a time:
 
 | Folder | Contents |
 |---|---|
-| `crates/overseer` | The program: command line and start |
+| `crates/overseer` | The program: command line, configuration file, logs, start and stop. Refer to [Core program](core.md) |
 | `crates/overseer-cpu` | Selects the best processor instructions when the program starts |
 | `crates/overseer-dsp` | Filters, spectrum and resampling |
 | `crates/overseer-audio` | Loudness, true peak, levels, stereo and spectrum. Refer to [Audio measurements](audio-measurements.md), [Speech clarity](speech-clarity.md) and [Punch](punch.md) |
