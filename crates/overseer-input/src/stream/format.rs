@@ -9,6 +9,7 @@ use std::fmt;
 
 use super::flac;
 use super::playlist::media_type;
+use super::ts::is_ts;
 use crate::mp3;
 
 /// The number of frames, one after the other, that show the format.
@@ -40,8 +41,10 @@ pub enum Format {
     Ogg,
     /// A video container (WebM or Matroska).
     WebM,
-    /// An MP4 file.
+    /// An MP4 file, or the parts of one in HLS.
     Mp4,
+    /// An MPEG transport stream.
+    Ts,
     /// Data that overseer does not know.
     Unknown,
 }
@@ -60,6 +63,7 @@ impl fmt::Display for Format {
             Self::Ogg => "Ogg",
             Self::WebM => "WebM",
             Self::Mp4 => "MP4",
+            Self::Ts => "MPEG-TS",
             Self::Unknown => "unknown",
         })
     }
@@ -71,6 +75,11 @@ impl Format {
     pub(super) fn find(data: &[u8]) -> Option<Self> {
         if let Some(format) = Self::find_container(data) {
             return Some(format);
+        }
+        match is_ts(data) {
+            Some(true) => return Some(Self::Ts),
+            Some(false) => {}
+            None => return None,
         }
         (0..data.len().saturating_sub(4)).find_map(|start| {
             let data = &data[start..];
@@ -148,7 +157,8 @@ impl Format {
                 &["application/ogg", "audio/ogg", "audio/opus", "audio/vorbis"]
             }
             Self::WebM => &["audio/webm", "video/webm", "video/x-matroska"],
-            Self::Mp4 => &["audio/mp4", "video/mp4", "audio/x-m4a"],
+            Self::Mp4 => &["audio/mp4", "video/mp4", "audio/x-m4a", "video/iso.segment"],
+            Self::Ts => &["video/mp2t", "audio/mp2t"],
             Self::Unknown => return None,
         };
         Some(correct.contains(&declared.as_str()))
@@ -276,6 +286,12 @@ mod tests {
             (b"\0\0\0\x18ftypM4A ".to_vec(), Some(Format::Mp4)),
             (b"\x1a\x45\xdf\xa3".to_vec(), Some(Format::WebM)),
             (b"<html>OggS</html>".to_vec(), None),
+            (frames(&[0x47, 0x40, 0, 0x10], 188), Some(Format::Ts)),
+            (frames(&[0x47, 0x40, 0, 0x10], 188)[10..].to_vec(), None),
+            (
+                frames(&[0x47, 0x40, 0, 0x10], 188).repeat(2)[10..].to_vec(),
+                Some(Format::Ts),
+            ),
         ] {
             assert_eq!(Format::find(&data), format, "{data:?}");
         }

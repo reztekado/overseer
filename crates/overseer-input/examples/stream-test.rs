@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Reads an Icecast or Shoutcast station, and shows its data, its faults and its
+//! Reads an Icecast, Shoutcast or HLS station, and shows its data, its faults and its
 //! loudness:
 //!
 //! `cargo run --release -p overseer-input --example stream-test -- <address> [options]`
@@ -8,6 +8,8 @@
 //! - `--time <seconds>`: the duration, usually 60 s.
 //! - `--aac <file>`: the AAC library, which each user compiles.
 //! - `--proxy <address>`: an HTTP proxy.
+//! - `--bit-rate <bit/s>`: the largest bit rate of an HLS variant.
+//! - `--segments`: shows each HLS segment.
 
 use std::error::Error;
 use std::path::{Path, absolute};
@@ -17,7 +19,8 @@ use std::time::{Duration, Instant};
 use overseer_aac_sys::{Library, Position};
 use overseer_audio::{Channel, Meter};
 use overseer_input::stream::{
-    Audio, Connection, Decoder, Delivery, Event, Item, Output, Reader, Settings, Title, Wait,
+    Audio, Connection, Decoder, Delivery, Event, Fault, Item, Output, Reader, Segment, Settings,
+    Title, Wait,
 };
 use overseer_net::Address;
 
@@ -29,6 +32,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut time = Duration::from_secs(60);
     let mut library = None;
     let mut settings = Settings::default();
+    let mut segments = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("{arg} needs a value"));
@@ -36,6 +40,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             TRIAL => return Ok(Library::open(Path::new(&value()?))?.self_test()?),
             "--time" => time = Duration::from_secs(value()?.parse()?),
             "--aac" => library = Some(open_library(&absolute(value()?)?)?),
+            "--bit-rate" => settings.largest_bit_rate = Some(value()?.parse()?),
+            "--segments" => segments = true,
             "--proxy" => settings.network.proxy = Some(value()?.parse()?),
             _ => address = Some(arg.parse()?),
         }
@@ -43,6 +49,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let address = address.ok_or("Give the address of a station")?;
     let reader = Reader::open(address, settings)?;
     let mut station = Station::new(Decoder::new(library));
+    station.show_segments = segments;
     let start = Instant::now();
     let result = loop {
         let Some(left) = time.checked_sub(start.elapsed()) else {
@@ -192,6 +199,10 @@ struct Station {
     title: Option<String>,
     /// The time of the next line with the loudness.
     next_line: f64,
+    /// The HLS segments, and their declared duration in seconds.
+    segments: u64,
+    segment_seconds: f64,
+    show_segments: bool,
 }
 
 impl Station {
@@ -206,6 +217,9 @@ impl Station {
             interrupted: false,
             title: None,
             next_line: 0.0,
+            segments: 0,
+            segment_seconds: 0.0,
+            show_segments: false,
         }
     }
 
@@ -216,6 +230,8 @@ impl Station {
                 self.decoder.connected(connection.declared.as_deref());
                 self.declared = connection.declared;
             }
+            Event::Segment(segment) => self.segment(&segment, item.at, time)?,
+            Event::Problem(problem) => println!("{time:8.2}  WARNING  {problem}"),
             Event::Data(data) => self.decode(&data, item.at, time)?,
             Event::Title(title) => {
                 show_title(&mut self.title, title, time);
@@ -232,12 +248,50 @@ impl Station {
             Event::Waited(waited) => {
                 println!("{time:8.2}  WARNING  This program was too slow for {waited:?}");
             }
+            Event::Stopped(Fault::Ended) => println!("{time:8.2}  End of the recording"),
             Event::Stopped(fault) => return Err(fault.to_string().into()),
         }
         Ok(())
     }
 
+    fn segment(&mut self, segment: &Segment, at: Instant, time: f64) -> Result<(), Box<dyn Error>> {
+        self.segments += 1;
+        self.segment_seconds += segment.seconds;
+        if self.show_segments {
+            println!(
+                "{time:8.2}  Segment {}: {:.3} s, {}{}",
+                segment.number,
+                segment.seconds,
+                segment.declared.as_deref().unwrap_or("no type"),
+                segment
+                    .title
+                    .as_ref()
+                    .map_or(String::new(), |title| format!(", {title}")),
+            );
+        }
+        if segment.too_long {
+            println!("{time:8.2}  WARNING  The segment is longer than the target duration");
+        }
+        if segment.discontinuity {
+            println!("{time:8.2}  Discontinuity");
+        }
+        self.declared.clone_from(&segment.declared);
+        self.run(at, time, |decoder, give| {
+            decoder.segment(segment, give);
+        })
+    }
+
     fn decode(&mut self, data: &[u8], at: Instant, time: f64) -> Result<(), Box<dyn Error>> {
+        self.bytes += data.len() as u64;
+        self.run(at, time, |decoder, give| decoder.decode(data, give))
+    }
+
+    fn run(
+        &mut self,
+        at: Instant,
+        time: f64,
+        operation: impl FnOnce(&mut Decoder, &mut dyn FnMut(Output<'_>)),
+    ) -> Result<(), Box<dyn Error>> {
         let mut seconds = 0.0;
         let mut loudness = None;
         let mut result = Ok(());
@@ -250,11 +304,12 @@ impl Station {
             title: last_title,
             ..
         } = self;
-        decoder.decode(data, |output| match output {
+        operation(decoder, &mut |output| match output {
             Output::Format(format) => {
                 println!("{time:8.2}  Format: {format}");
-                if let (Some(declared), Some(false)) =
-                    (&declared, format.agrees_with(declared.as_deref()))
+                // The declared type is that of the container, which comes first.
+                if let Some(declared) = declared.take()
+                    && format.agrees_with(Some(&declared)) == Some(false)
                 {
                     println!("{time:8.2}  WARNING  The server declares {declared}");
                 }
@@ -293,7 +348,6 @@ impl Station {
             }
         });
         result?;
-        self.bytes += data.len() as u64;
         self.delivery.add(at, seconds);
         if let Some((Some(momentary), Some(short_term))) = loudness
             && time >= self.next_line
@@ -322,7 +376,17 @@ impl Station {
     }
 
     fn finish(mut self) {
+        let result = self.run(Instant::now(), 0.0, |decoder, give| decoder.finish(give));
+        if let Err(error) = result {
+            println!("WARNING  {error}");
+        }
         self.end_connection();
+        if self.segments > 0 {
+            println!(
+                "HLS: {} segments with a declared duration of {:.2} s",
+                self.segments, self.segment_seconds
+            );
+        }
         if self.not_measured > 0.0 {
             println!(
                 "Not measured after interruptions: {:.2} s",
@@ -354,6 +418,27 @@ fn show_connection(connection: &Connection, time: f64) {
     );
     if let Some(time) = connection.without_data {
         println!("          {:.1} s without data", time.as_secs_f64());
+    }
+    if let Some(hls) = &connection.hls {
+        for (number, variant) in hls.variants.iter().enumerate() {
+            println!(
+                "          {} {} bit/s, {}{}",
+                if hls.selected == Some(number) {
+                    "Selected:"
+                } else {
+                    "Variant: "
+                },
+                variant.bit_rate,
+                variant.codecs.as_deref().unwrap_or("no codecs"),
+                if variant.video { ", with video" } else { "" }
+            );
+        }
+        println!(
+            "          HLS version {}, target duration {:?}{}",
+            hls.version,
+            hls.target_duration,
+            if hls.recording { ", a recording" } else { "" }
+        );
     }
     let station = &connection.station;
     for (name, value) in [

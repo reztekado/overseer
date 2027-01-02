@@ -7,9 +7,12 @@ use std::fmt;
 use overseer_aac_sys as aac;
 pub use overseer_aac_sys::Position;
 
+use super::container::{Clock, Coding, Part};
 use super::format::{adts, loas};
 use super::frames::Frames;
-use super::{Format, Interruption, Title, flac, ogg, opus};
+use super::mp4::Mp4;
+use super::ts::Ts;
+use super::{Format, Interruption, Segment, Title, flac, id3, ogg, opus};
 use crate::mp3;
 
 /// The decoder finds the format in this number of bytes, or not at all.
@@ -65,6 +68,9 @@ impl Audio<'_> {
 pub enum NotDecoded {
     /// overseer does not support this format.
     Format(Format),
+    /// overseer does not support this codec in a container. The value is its
+    /// name.
+    Codec(String),
     /// The stream is AAC, and there is no AAC library.
     NoAacLibrary,
     /// The decoder refuses the stream, or it has an internal error.
@@ -76,6 +82,7 @@ impl fmt::Display for NotDecoded {
         match self {
             Self::Format(Format::Unknown) => f.write_str("the data has no known audio format"),
             Self::Format(format) => write!(f, "overseer does not support {format} yet"),
+            Self::Codec(name) => write!(f, "overseer does not support {name} in this stream"),
             Self::NoAacLibrary => f.write_str("the stream is AAC, and there is no AAC library"),
             Self::Decoder(reason) => f.write_str(reason),
         }
@@ -85,16 +92,19 @@ impl fmt::Display for NotDecoded {
 /// A result of the decoder.
 #[derive(Clone, Debug)]
 pub enum Output<'a> {
-    /// The format of the data. It comes at the start of each connection. An Ogg
-    /// stream can also change its format later.
+    /// The format of the data. It comes at the start of each connection, and after
+    /// each interruption between two HLS segments. An Ogg stream can also change
+    /// its format later. In MPEG-TS, the format of the audio comes after that of
+    /// the container.
     Format(Format),
-    /// The title of a song, from an Ogg or FLAC stream. It belongs to the
+    /// The title of a song, from Ogg, FLAC, MPEG-TS or MP4. It belongs to the
     /// samples after it. The other formats have their titles in the events of
     /// the reader.
     Title(Title),
     /// Some samples.
     Audio(Audio<'a>),
-    /// There are no samples until the next format.
+    /// There are no samples until the next format, or until the next HLS segment
+    /// that is correct.
     NotDecoded(NotDecoded),
 }
 
@@ -104,18 +114,62 @@ enum State {
     Mp3(Box<mp3::Decoder>),
     Aac(Aac),
     Flac(Box<flac::Decoder>),
+    /// FLAC frames from MP4.
+    FlacFrames(Box<flac::Frames>),
     Ogg(Box<Ogg>),
-    /// The data has no use.
+    /// Opus packets from MP4.
+    Opus(Box<opus::Decoder>),
+    /// The data has no use, or the container did not tell the codec yet.
     NotDecoded,
+}
+
+impl State {
+    /// Data is missing before the next data.
+    fn interrupt(&mut self) -> Result<(), String> {
+        match self {
+            // FLAC and Ogg have numbers, so that the decoders find each loss.
+            Self::Search(_) | Self::NotDecoded | Self::Flac(_) | Self::Ogg(_) => {}
+            Self::FlacFrames(frames) => frames.interrupt(Interruption::Lost),
+            Self::Opus(opus) => opus.interrupt(Interruption::Lost)?,
+            Self::Mp3(decoder) => decoder.data_lost().map_err(|error| error.to_string())?,
+            Self::Aac(aac) => aac.interrupt(Interruption::Lost),
+        }
+        Ok(())
+    }
+}
+
+enum Container {
+    Ts(Ts),
+    Mp4(Mp4),
+}
+
+/// The form of an AAC stream.
+enum Form {
+    Adts,
+    Loas,
+    /// The value is the AudioSpecificConfig.
+    Raw(Vec<u8>),
+}
+
+impl Form {
+    fn open(&self, library: &aac::Library) -> Result<aac::Decoder, String> {
+        let format = match self {
+            Self::Adts => aac::Format::Adts,
+            Self::Loas => aac::Format::Loas,
+            Self::Raw(config) => aac::Format::Raw(config),
+        };
+        library.decoder(format).map_err(|error| error.to_string())
+    }
 }
 
 /// The AAC decoder, and its state after an interruption.
 struct Aac {
     library: aac::Library,
-    format: aac::Format<'static>,
+    form: Form,
     decoder: aac::Decoder,
     /// Finds the complete frames. The library does not tell if it ignores data.
-    frames: Frames,
+    /// Frames without headers are always complete.
+    frames: Option<Frames>,
     interruption: Option<Interruption>,
     /// The remaining frames that are not correct.
     settling: u32,
@@ -124,15 +178,16 @@ struct Aac {
 }
 
 impl Aac {
-    fn open(library: aac::Library, format: aac::Format<'static>) -> Result<Self, String> {
+    fn open(library: aac::Library, form: Form) -> Result<Self, String> {
         Ok(Self {
-            decoder: library.decoder(format).map_err(|error| error.to_string())?,
+            decoder: form.open(&library)?,
             library,
-            format,
-            frames: Frames::new(match format {
-                aac::Format::Loas => loas,
-                _ => adts,
-            }),
+            frames: match form {
+                Form::Adts => Some(Frames::new(adts)),
+                Form::Loas => Some(Frames::new(loas)),
+                Form::Raw(_) => None,
+            },
+            form,
             interruption: Some(Interruption::Start),
             settling: AAC_SETTLING,
             last: None,
@@ -148,14 +203,24 @@ impl Aac {
     }
 
     fn decode(&mut self, data: &[u8], give: &mut impl FnMut(Audio<'_>)) -> Result<(), String> {
-        self.frames.add(data);
-        while let Some((frame, lost)) = self.frames.next() {
+        let Some(frames) = &mut self.frames else {
+            return self.decode_frame(data, give);
+        };
+        frames.add(data);
+        while let Some((frame, lost)) = self.frames.as_mut().and_then(Frames::next) {
             if lost {
                 self.interrupt(Interruption::Lost);
             }
             self.decode_frame(&frame, give)?;
         }
         Ok(())
+    }
+
+    fn finish(&mut self, give: &mut impl FnMut(Audio<'_>)) -> Result<(), String> {
+        match self.frames.as_mut().and_then(Frames::end) {
+            Some(frame) => self.decode_frame(&frame, give),
+            None => Ok(()),
+        }
     }
 
     fn decode_frame(
@@ -168,10 +233,7 @@ impl Aac {
                 Ok(result) => result,
                 // Damaged data can look like a type that the decoder refuses.
                 Err(_) => {
-                    self.decoder = self
-                        .library
-                        .decoder(self.format)
-                        .map_err(|error| error.to_string())?;
+                    self.decoder = self.form.open(&self.library)?;
                     self.interrupt(Interruption::Damaged);
                     self.last = None;
                     return Ok(());
@@ -342,11 +404,16 @@ impl Ogg {
 pub struct Decoder {
     library: Option<aac::Library>,
     declared: Option<Format>,
+    /// The data has a container, and the state is that of the audio in it.
+    container: Option<Container>,
     state: State,
+    /// Compares the times in the data with the audio.
+    clock: Clock,
     /// The sample rate and the channels of the last samples.
     last: Option<(u32, usize)>,
-    /// This connection gave no correct samples yet, but an earlier one did.
-    continues: bool,
+    /// The start of this decoder is not the start of the stream. This is the
+    /// reason for the new start, until there are correct samples.
+    continues: Option<Interruption>,
 }
 
 impl fmt::Debug for Decoder {
@@ -362,22 +429,161 @@ impl Decoder {
         Self {
             library,
             declared: None,
+            container: None,
             state: State::Search(Vec::new()),
+            clock: Clock::default(),
             last: None,
-            continues: false,
+            continues: None,
         }
     }
 
     /// Call this for each new connection, before its data. `declared` is the
     /// type that the server declares.
     pub fn connected(&mut self, declared: Option<&str>) {
+        self.start(declared, Interruption::Lost);
+    }
+
+    fn start(&mut self, declared: Option<&str>, reason: Interruption) {
         self.declared = declared.and_then(Format::declared);
+        self.container = None;
         self.state = State::Search(Vec::new());
-        self.continues = self.last.is_some();
+        self.clock.restart();
+        // Without correct samples after a loss, the loss stays the reason.
+        let reason = match self.continues {
+            Some(Interruption::Lost) => Interruption::Lost,
+            _ => reason,
+        };
+        self.continues = self.last.is_some().then_some(reason);
+    }
+
+    /// Call this for each HLS segment, before its data.
+    pub fn segment(&mut self, segment: &Segment, mut on_output: impl FnMut(Output<'_>)) {
+        let declared = segment.declared.as_deref();
+        if segment.interrupted || segment.discontinuity {
+            self.finish(&mut on_output);
+            let reason = if segment.interrupted {
+                Interruption::Lost
+            } else {
+                Interruption::Discontinuity
+            };
+            self.start(declared, reason);
+        } else {
+            self.declared = declared.and_then(Format::declared);
+        }
+        let mut lost = match &mut self.container {
+            Some(Container::Mp4(mp4)) => mp4.segment(),
+            Some(Container::Ts(ts)) => {
+                ts.segment();
+                false
+            }
+            None => false,
+        };
+        if let Some(time) = segment.time {
+            lost |= self.clock.step(time);
+        }
+        if lost {
+            self.interrupt(&mut on_output);
+        }
+    }
+
+    /// Decodes the last frame, at the end of a recording. A live stream does not
+    /// need it. The decoder then waits for the next connection.
+    pub fn finish(&mut self, mut on_output: impl FnMut(Output<'_>)) {
+        self.run(&mut on_output, |state, give| match state {
+            State::Mp3(decoder) => loop {
+                match decoder.finish().map_err(|error| error.to_string())? {
+                    mp3::Output::Frame(frame) => give(Output::Audio(mp3_audio(&frame))),
+                    mp3::Output::NoSync => {}
+                    mp3::Output::NeedData => return Ok(()),
+                }
+            },
+            State::Aac(aac) => aac.finish(&mut |audio| give(Output::Audio(audio))),
+            // The other formats do not wait for the next frame.
+            _ => Ok(()),
+        });
+        self.container = None;
+        self.state = State::NotDecoded;
     }
 
     /// Decodes the audio data, and gives each result to `on_output`.
     pub fn decode(&mut self, data: &[u8], mut on_output: impl FnMut(Output<'_>)) {
+        if self.container.is_some() {
+            self.decode_container(data, &mut on_output);
+        } else {
+            self.decode_audio(data, &mut on_output);
+        }
+    }
+
+    fn decode_container(&mut self, data: &[u8], on_output: &mut impl FnMut(Output<'_>)) {
+        let parts = match &mut self.container {
+            Some(Container::Ts(ts)) => ts.add(data),
+            Some(Container::Mp4(mp4)) => match mp4.add(data) {
+                Ok(parts) => parts,
+                Err(_) => {
+                    let reason = "the MP4 data is damaged".to_owned();
+                    on_output(Output::NotDecoded(NotDecoded::Decoder(reason)));
+                    return;
+                }
+            },
+            None => return,
+        };
+        for part in parts {
+            match part {
+                Part::Codec(codec) => self.new_codec(codec, on_output),
+                Part::Time(time) => {
+                    if self.clock.step(time) {
+                        self.interrupt(on_output);
+                    }
+                }
+                Part::Data(data) => self.decode_audio(&data, on_output),
+                Part::Tag(tag) => {
+                    if let Some(title) = id3::title(&tag) {
+                        on_output(Output::Title(title));
+                    }
+                }
+                Part::Lost => self.interrupt(on_output),
+            }
+        }
+    }
+
+    /// The container tells the codec.
+    fn new_codec(&mut self, codec: Coding, on_output: &mut impl FnMut(Output<'_>)) {
+        if self.continues.is_none() && self.last.is_some() {
+            self.continues = Some(Interruption::Discontinuity);
+        }
+        self.clock.restart();
+        let start = Some(Interruption::Start);
+        let result = match codec {
+            Coding::Framed => Ok(State::Search(Vec::new())),
+            Coding::Aac(config) => self.open_aac(Form::Raw(config)),
+            Coding::Flac(data) => {
+                let frames = flac::Frames::new(Some(flac::Info { data }), start);
+                Ok(State::FlacFrames(Box::new(frames)))
+            }
+            Coding::Opus(head) => opus::Decoder::new(&head, start)
+                .and_then(|mut decoder| {
+                    // A live stream does not start with its first packet.
+                    decoder.interrupt(Interruption::Start)?;
+                    Ok(State::Opus(Box::new(decoder)))
+                })
+                .map_err(NotDecoded::Decoder),
+            Coding::Other(name) => Err(NotDecoded::Codec(name)),
+        };
+        self.change(result, on_output);
+    }
+
+    fn change(&mut self, state: Result<State, NotDecoded>, on_output: &mut impl FnMut(Output<'_>)) {
+        self.state = state.unwrap_or_else(|reason| {
+            on_output(Output::NotDecoded(reason));
+            State::NotDecoded
+        });
+    }
+
+    fn interrupt(&mut self, on_output: &mut impl FnMut(Output<'_>)) {
+        self.run(on_output, |state, _| state.interrupt());
+    }
+
+    fn decode_audio(&mut self, data: &[u8], on_output: &mut impl FnMut(Output<'_>)) {
         let found;
         let mut data = data;
         if let State::Search(buffer) = &mut self.state {
@@ -392,82 +598,114 @@ impl Decoder {
             found = std::mem::take(buffer);
             data = &found;
             on_output(Output::Format(format));
-            self.state = match self.open(format) {
-                Ok(state) => state,
-                Err(reason) => {
-                    on_output(Output::NotDecoded(reason));
-                    State::NotDecoded
-                }
+            let container = match format {
+                Format::Ts => Some(Container::Ts(Ts::new())),
+                Format::Mp4 => Some(Container::Mp4(Mp4::default())),
+                _ => None,
             };
+            if container.is_some() && self.container.is_none() {
+                self.container = container;
+                self.state = State::NotDecoded;
+                return self.decode_container(data, on_output);
+            }
+            let state = self.open(format);
+            self.change(state, on_output);
         }
-        let (last, continues) = (&mut self.last, &mut self.continues);
+        self.run(on_output, |state, give| {
+            let audio = &mut |audio: Audio<'_>| give(Output::Audio(audio));
+            match state {
+                State::Search(_) | State::NotDecoded => Ok(()),
+                State::Mp3(decoder) => decode_mp3(decoder, data, audio),
+                State::Aac(aac) => aac.decode(data, audio),
+                State::FlacFrames(frames) => frames.decode(data, audio),
+                State::Opus(opus) => opus.packet(data, &mut { usize::MAX }, audio),
+                State::Flac(flac) => flac.decode(data, |found| match found {
+                    flac::Found::Audio(audio) => give(Output::Audio(audio)),
+                    flac::Found::Tags(tags) => {
+                        if let Some(title) = Title::from_tags(tags) {
+                            give(Output::Title(title));
+                        }
+                    }
+                }),
+                State::Ogg(ogg) => {
+                    ogg.decode(data, &mut |output| give(output));
+                    Ok(())
+                }
+            }
+        });
+    }
+
+    /// Does an operation with the state, and corrects the interruption of the
+    /// samples that it gives.
+    fn run<O: FnMut(Output<'_>)>(
+        &mut self,
+        on_output: &mut O,
+        operation: impl FnOnce(&mut State, &mut dyn FnMut(Output<'_>)) -> Result<(), String>,
+    ) {
+        let (last, continues, clock) = (&mut self.last, &mut self.continues, &mut self.clock);
         let mut give = |output: Output<'_>| {
             let Output::Audio(mut audio) = output else {
                 on_output(output);
                 return;
             };
             let format = (audio.sample_rate, audio.channels);
-            if *continues {
+            if let Some(reason) = *continues {
                 match audio.interruption {
                     // For this connection it is the start, but not for the stream.
                     Some(Interruption::Start) if *last == Some(format) => {
-                        audio.interruption = Some(Interruption::Lost);
+                        audio.interruption = Some(reason);
                     }
                     Some(Interruption::Start) => {
                         audio.interruption = Some(Interruption::NewFormat);
                     }
-                    _ => *continues = false,
+                    _ => *continues = None,
                 }
             }
-            if !*continues {
+            if continues.is_none() {
                 *last = Some(format);
             }
+            clock.add(audio.seconds());
             on_output(Output::Audio(audio));
         };
-        let result = match &mut self.state {
-            State::Search(_) | State::NotDecoded => Ok(()),
-            State::Mp3(decoder) => {
-                decode_mp3(decoder, data, &mut |audio| give(Output::Audio(audio)))
-            }
-            State::Aac(aac) => aac.decode(data, &mut |audio| give(Output::Audio(audio))),
-            State::Flac(flac) => flac.decode(data, |found| match found {
-                flac::Found::Audio(audio) => give(Output::Audio(audio)),
-                flac::Found::Tags(tags) => {
-                    if let Some(title) = Title::from_tags(tags) {
-                        give(Output::Title(title));
-                    }
-                }
-            }),
-            State::Ogg(ogg) => {
-                ogg.decode(data, &mut give);
-                Ok(())
-            }
-        };
-        if let Err(reason) = result {
+        if let Err(reason) = operation(&mut self.state, &mut give) {
             self.state = State::NotDecoded;
             on_output(Output::NotDecoded(NotDecoded::Decoder(reason)));
         }
     }
 
     fn open(&self, format: Format) -> Result<State, NotDecoded> {
-        let format = match format {
-            Format::Mp3 => {
-                return mp3::Decoder::new()
-                    .map(|decoder| State::Mp3(Box::new(decoder)))
-                    .map_err(|error| NotDecoded::Decoder(error.to_string()));
-            }
-            Format::Adts => aac::Format::Adts,
-            Format::Loas => aac::Format::Loas,
-            Format::Flac => return Ok(State::Flac(Box::new(flac::Decoder::new()))),
+        match format {
+            Format::Mp3 => mp3::Decoder::new()
+                .map(|decoder| State::Mp3(Box::new(decoder)))
+                .map_err(|error| NotDecoded::Decoder(error.to_string())),
+            Format::Adts => self.open_aac(Form::Adts),
+            Format::Loas => self.open_aac(Form::Loas),
+            Format::Flac => Ok(State::Flac(Box::new(flac::Decoder::new()))),
             Format::OggOpus | Format::OggFlac | Format::OggVorbis | Format::Ogg => {
-                return Ok(State::Ogg(Box::new(Ogg::new(format))));
+                Ok(State::Ogg(Box::new(Ogg::new(format))))
             }
-            format => return Err(NotDecoded::Format(format)),
-        };
+            format => Err(NotDecoded::Format(format)),
+        }
+    }
+
+    fn open_aac(&self, form: Form) -> Result<State, NotDecoded> {
         let library = self.library.clone().ok_or(NotDecoded::NoAacLibrary)?;
-        Aac::open(library, format)
+        Aac::open(library, form)
             .map(State::Aac)
             .map_err(NotDecoded::Decoder)
+    }
+}
+
+fn mp3_audio<'a>(frame: &mp3::Frame<'a>) -> Audio<'a> {
+    Audio {
+        samples: frame.samples,
+        sample_rate: frame.sample_rate(),
+        channels: frame.channels(),
+        codec: "MP3",
+        bit_rate: frame.bit_rate(),
+        bits: None,
+        interruption: frame.interruption,
+        positions: [Position::Front; 8],
     }
 }
 
@@ -480,18 +718,227 @@ fn decode_mp3(
         let (output, used) = decoder.decode(data).map_err(|error| error.to_string())?;
         data = &data[used..];
         match output {
-            mp3::Output::Frame(frame) => give(Audio {
-                samples: frame.samples,
-                sample_rate: frame.sample_rate(),
-                channels: frame.channels(),
-                codec: "MP3",
-                bit_rate: frame.bit_rate(),
-                bits: None,
-                interruption: frame.interruption,
-                positions: [Position::Front; 8],
-            }),
+            mp3::Output::Frame(frame) => give(mp3_audio(&frame)),
             mp3::Output::NoSync => {}
             mp3::Output::NeedData => return Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::mp4::tests::{fragment, start};
+    use super::super::ogg;
+    use super::super::ts::tests::Writer;
+    use super::{Decoder, Format, Interruption, NotDecoded, Output, Segment};
+
+    const MP3: &[u8] = include_bytes!("../../tests/mp3/stereo-48k.mp3");
+    const OPUS: &[u8] = include_bytes!("../../tests/streams/stereo.opus");
+    const FLAC: &[u8] = include_bytes!("../../tests/streams/stereo.oga");
+    /// The size and the duration of the MP3 frames, at 96 kbit/s and 48 kHz.
+    const SIZE: usize = 288;
+    const STEP: u64 = 90 * 24;
+
+    #[derive(Debug, Default)]
+    struct Found {
+        formats: Vec<Format>,
+        titles: Vec<String>,
+        /// The samples without an interruption.
+        samples: Vec<f32>,
+        log: Vec<Option<Interruption>>,
+    }
+
+    impl Found {
+        fn add(&mut self, output: Output<'_>) {
+            match output {
+                Output::Format(format) => self.formats.push(format),
+                Output::Title(title) => self.titles.extend(title.title),
+                Output::NotDecoded(reason) => panic!("{reason}"),
+                Output::Audio(audio) => {
+                    if self.log.last() != Some(&audio.interruption) {
+                        self.log.push(audio.interruption);
+                    }
+                    if audio.interruption.is_none() {
+                        self.samples.extend_from_slice(audio.samples);
+                    }
+                }
+            }
+        }
+
+        fn decode(data: &[u8]) -> Self {
+            let mut found = Self::default();
+            let mut decoder = Decoder::new(None);
+            for part in data.chunks(1460) {
+                decoder.decode(part, |output| found.add(output));
+            }
+            decoder.finish(|output| found.add(output));
+            found
+        }
+    }
+
+    fn segment(time: Option<f64>, discontinuity: bool, interrupted: bool) -> Segment {
+        Segment {
+            number: 0,
+            address: "http://a/".parse().unwrap(),
+            seconds: 1.0,
+            too_long: false,
+            title: None,
+            date: None,
+            time,
+            discontinuity,
+            interrupted,
+            declared: None,
+            times: overseer_net::Times::default(),
+        }
+    }
+
+    /// A transport stream with 4 frames in each block, without one block.
+    fn transport(without: Option<usize>) -> Vec<u8> {
+        let mut writer = Writer::new(3);
+        for (number, block) in MP3.chunks(4 * SIZE).enumerate() {
+            if number == 3 {
+                let title = super::id3::tests::tag(&[("TIT2", b"\x03Song")]);
+                writer.title(&title);
+            }
+            if Some(number) != without {
+                writer.audio(number as u64 * 4 * STEP, block);
+            }
+        }
+        writer.data
+    }
+
+    #[test]
+    fn reads_a_transport_stream() {
+        let direct = Found::decode(MP3);
+        assert!(direct.samples.len() > 50_000);
+        let found = Found::decode(&transport(None));
+        assert_eq!(found.formats, [Format::Ts, Format::Mp3]);
+        assert_eq!(found.titles, ["Song"]);
+        assert_eq!(found.log, [Some(Interruption::Start), None]);
+        assert!(found.samples == direct.samples);
+    }
+
+    /// The station lost full frames, so that only the times show it.
+    #[test]
+    fn finds_missing_blocks() {
+        // The same change, two times one block, because one block has 96 ms.
+        let mut writer = Writer::new(3);
+        for (number, block) in MP3.chunks(4 * SIZE).enumerate() {
+            let number = number as u64 + if number >= 5 { 2 } else { 0 };
+            writer.audio(number * 4 * STEP, block);
+        }
+        let found = Found::decode(&writer.data);
+        let lost = Some(Interruption::Lost);
+        assert_eq!(found.log, [Some(Interruption::Start), None, lost, None]);
+    }
+
+    /// The packets of an Ogg stream: the header, and the audio.
+    fn packets(data: &[u8]) -> (Vec<u8>, Vec<Vec<u8>>) {
+        let mut reader = ogg::Reader::new(|_| true);
+        reader.add(data);
+        let mut packets = Vec::new();
+        while let Some(page) = reader.next() {
+            packets.extend(page.packets);
+        }
+        let header = packets.remove(0);
+        packets.retain(|packet| !packet.starts_with(b"OpusTags") && packet[0] & 0x7f != 4);
+        (header, packets)
+    }
+
+    /// Makes an MP4 stream with 10 frames in each fragment.
+    fn mp4(start: Vec<u8>, packets: &[Vec<u8>], length: u64) -> Vec<Vec<u8>> {
+        let fragments = packets.chunks(10).enumerate().map(|(number, packets)| {
+            let packets: Vec<_> = packets.iter().map(Vec::as_slice).collect();
+            fragment(number as u64 * 10 * length, &packets)
+        });
+        [start].into_iter().chain(fragments).collect()
+    }
+
+    fn make(kind: &[u8; 4], content: &[u8]) -> Vec<u8> {
+        let size = (content.len() + 8) as u32;
+        [&size.to_be_bytes(), kind.as_slice(), content].concat()
+    }
+
+    fn opus() -> Vec<Vec<u8>> {
+        let (head, packets) = packets(OPUS);
+        let description = [0, head[9], 1, 0x38, 0, 0, 0xbb, 0x80, 0, 0, 0];
+        let start = start(48_000, b"Opus", &make(b"dOps", &description));
+        mp4(start, &packets, 960)
+    }
+
+    #[test]
+    fn reads_opus_and_flac_in_mp4() {
+        let direct = Found::decode(OPUS);
+        let found = Found::decode(&opus().concat());
+        assert_eq!(found.formats, [Format::Mp4]);
+        assert_eq!(found.log, [Some(Interruption::Start), None]);
+        // The start and the end of the file have no mark in the fragments.
+        assert!(found.samples.len() > 40_000);
+        let position = direct.samples.windows(1000).position(|part| {
+            part.iter()
+                .zip(&found.samples)
+                .all(|(a, b)| (a - b).abs() < 1e-3)
+        });
+        assert!(position.is_some());
+
+        let direct = Found::decode(FLAC);
+        let (head, packets) = packets(FLAC);
+        // The header in Ogg has 9 bytes and the mark before the block.
+        let description = [&[0; 4], &head[13..]].concat();
+        let length = 4096;
+        let start = start(48_000, b"fLaC", &make(b"dfLa", &description));
+        let found = Found::decode(&mp4(start, &packets, length).concat());
+        assert!(found.samples == direct.samples && found.samples.len() > 100_000);
+    }
+
+    #[test]
+    fn continues_after_damaged_mp4() {
+        let parts = opus();
+        let mut decoder = Decoder::new(None);
+        let (mut found, mut errors) = (Found::default(), 0);
+        for (number, part) in parts.iter().enumerate() {
+            if number > 1 {
+                decoder.segment(&segment(None, false, false), |output| found.add(output));
+            }
+            let damaged = [&[0; 20], part.as_slice()].concat();
+            let data = if number == 4 { &damaged } else { part };
+            decoder.decode(data, |output| match output {
+                Output::NotDecoded(NotDecoded::Decoder(_)) => errors += 1,
+                output => found.add(output),
+            });
+        }
+        assert_eq!(errors, 1);
+        assert_eq!(found.log[2], Some(Interruption::Lost), "{:?}", found.log);
+    }
+
+    #[test]
+    fn continues_from_one_segment_to_the_next() {
+        let direct = Found::decode(MP3);
+        // The division is in the middle of a frame.
+        let (first, second) = MP3.split_at(10 * SIZE + 100);
+        let run = |next: &Segment| {
+            let mut found = Found::default();
+            let mut decoder = Decoder::new(None);
+            decoder.connected(None);
+            decoder.segment(&segment(Some(5.0), true, false), |output| found.add(output));
+            decoder.decode(first, |output| found.add(output));
+            decoder.segment(next, |output| found.add(output));
+            decoder.decode(second, |output| found.add(output));
+            decoder.finish(|output| found.add(output));
+            found
+        };
+        let (start, lost) = (Some(Interruption::Start), Some(Interruption::Lost));
+        // The first time is without a decoded frame, so that it has no effect.
+        let found = run(&segment(Some(5.24), false, false));
+        assert_eq!(found.log, [start, None]);
+        assert!(found.samples == direct.samples);
+        assert_eq!(
+            run(&segment(None, false, true)).log,
+            [start, None, lost, None]
+        );
+        let declared = Some(Interruption::Discontinuity);
+        let found = run(&segment(None, true, false));
+        assert_eq!(found.log, [start, None, declared, None]);
+        assert_eq!(found.formats, [Format::Mp3; 2]);
     }
 }

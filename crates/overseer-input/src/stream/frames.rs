@@ -77,6 +77,14 @@ impl Frames {
         let frame = self.buffer.drain(..size?).collect();
         Some((frame, std::mem::take(&mut self.lost)))
     }
+
+    /// Gives the last frame, at the end of the stream. There is no header after
+    /// it, so its size must agree exactly with the remaining data.
+    pub fn end(&mut self) -> Option<Vec<u8>> {
+        let data = std::mem::take(&mut self.buffer);
+        let (size, kind) = (self.header)(&data)?;
+        (size == data.len() && !self.lost && self.last == Some(kind)).then_some(data)
+    }
 }
 
 #[cfg(test)]
@@ -106,6 +114,10 @@ mod tests {
             let result = frames(SIGNAL, block);
             // The header after the last frame is missing.
             assert_eq!(result.len(), 9);
+            let mut all = Frames::new(adts);
+            all.add(SIGNAL);
+            while all.next().is_some() {}
+            assert!(all.end().unwrap() == SIGNAL[9 * SIZE..]);
             for ((frame, lost), correct) in result.iter().zip(SIGNAL.chunks(SIZE)) {
                 assert!(frame == correct && !lost);
             }

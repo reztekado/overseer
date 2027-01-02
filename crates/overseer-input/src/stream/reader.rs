@@ -8,9 +8,11 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use overseer_net::{Address, Bytes, Client, Error, Response, Stop, Times};
+use overseer_net::{Address, AddressError, Bytes, Client, Error, Response, Stop, Times};
 
+use super::hls::{self, Hls, Media};
 use super::playlist::{self, Playlist, is_playlist, media_type};
+use super::segments::{self, Live, Playlists, Problem, Segment, Variant};
 use super::titles::{Part, Splitter, Title};
 
 /// The queue between the reader and the program. At 320 kbit/s and with the
@@ -20,8 +22,11 @@ const QUEUE: usize = 500;
 /// The largest playlist, in bytes.
 const PLAYLIST: usize = 64 * 1024;
 
+/// The largest HLS playlist, in bytes. It can have the segments of some days.
+const HLS_PLAYLIST: usize = 8 << 20;
+
 /// This number of bytes is sufficient to recognize a playlist or a page.
-const START: usize = 64;
+pub const START: usize = 64;
 
 /// A playlist can contain the address of a different playlist.
 const PLAYLIST_DEPTH: usize = 3;
@@ -50,6 +55,10 @@ pub struct Settings {
     /// The reader stops if there is no first connection after this time. After
     /// the first connection, it continues without an end. `None` is no limit.
     pub first_limit: Option<Duration>,
+    /// Many HLS stations have variants with different bit rates. The reader uses
+    /// the variant with the highest bit rate that is not above this value, in
+    /// bit/s. `None` is the highest one.
+    pub largest_bit_rate: Option<u64>,
 }
 
 impl Default for Settings {
@@ -57,6 +66,7 @@ impl Default for Settings {
         Self {
             network: overseer_net::Settings::default(),
             first_limit: Some(Duration::from_secs(30)),
+            largest_bit_rate: None,
         }
     }
 }
@@ -72,8 +82,19 @@ pub enum Fault {
     NotAudio(String),
     /// The playlist has no address, or too many steps.
     Playlist,
-    /// The address is an HLS stream. overseer does not support it yet.
-    Hls,
+    /// The HLS stream is encrypted. overseer does not support this.
+    Encrypted,
+    /// The HLS station told that the stream has an end, and this is the end.
+    Ended,
+    /// The HLS station started again, and the new playlist does not continue the
+    /// old one.
+    Restarted,
+    /// The HLS station does not add segments any more.
+    NoSegments,
+    /// An address in an HLS playlist is not correct.
+    Address(AddressError),
+    /// A file of the HLS stream is much larger than its duration permits.
+    TooLarge,
     /// The server gives an incorrect distance between the titles. Without it,
     /// the audio cannot be separated.
     TitleInterval(String),
@@ -86,9 +107,14 @@ impl fmt::Display for Fault {
             Self::Closed => f.write_str("the server closed the connection"),
             Self::NotAudio(kind) => write!(f, "the address gives no audio, but {kind}"),
             Self::Playlist => f.write_str("the playlist has no correct address"),
-            Self::Hls => {
-                f.write_str("the address is an HLS stream, which overseer cannot read yet")
+            Self::Encrypted => {
+                f.write_str("the HLS stream is encrypted, and overseer does not support this")
             }
+            Self::Ended => f.write_str("the stream is at its end"),
+            Self::Restarted => f.write_str("the HLS station started a new playlist"),
+            Self::NoSegments => f.write_str("the HLS station does not add segments any more"),
+            Self::Address(error) => write!(f, "incorrect address in the playlist: {error}"),
+            Self::TooLarge => f.write_str("the file is too large"),
             Self::TitleInterval(value) => {
                 write!(
                     f,
@@ -132,8 +158,11 @@ pub struct Connection {
     pub peer: SocketAddr,
     /// The duration of each step of the last request.
     pub times: Times,
-    /// The type of the data that the server declares.
+    /// The type of the data that the server declares. In an HLS stream, each
+    /// segment has its own type, and this is `None`.
     pub declared: Option<String>,
+    /// What the playlists tell, for an HLS stream.
+    pub hls: Option<Playlists>,
     /// The number of audio bytes between two blocks with titles.
     pub title_interval: Option<usize>,
     /// What the server tells about the station.
@@ -150,13 +179,17 @@ pub enum Event {
     /// There is a new connection. Data is missing before it, but not for the
     /// first one.
     Connected(Box<Connection>),
-    /// Audio data, without the titles.
+    /// A segment of an HLS stream starts, and its data comes next.
+    Segment(Box<Segment>),
+    /// Audio data, without the titles of Icecast.
     Data(Bytes),
     /// The station sent a title. It belongs to the position between the audio
     /// data before and after it. Many stations repeat the same title.
     Title(Title),
     /// There is a block that is not a usual title. The audio is possibly damaged.
     UnknownBlock,
+    /// A problem of an HLS stream, but the connection continues.
+    Problem(Problem),
     /// An attempt to connect failed. The next one starts after this time.
     Failed(Fault, Duration),
     /// The connection ended. The next attempt starts after this time.
@@ -198,7 +231,7 @@ pub struct Reader {
 
 impl Reader {
     /// Starts a thread that reads this address. It can be the address of the
-    /// stream, or of an M3U or PLS playlist.
+    /// stream, of an HLS playlist, or of an M3U or PLS playlist.
     pub fn open(address: Address, settings: Settings) -> Result<Self, Error> {
         let stop = Stop::default();
         let client = Client::new(settings.network, stop.clone())?;
@@ -207,6 +240,7 @@ impl Reader {
             client,
             address,
             first_limit: settings.first_limit,
+            largest_bit_rate: settings.largest_bit_rate,
             queue: sender,
             last_data: None,
         };
@@ -244,12 +278,13 @@ impl Drop for Reader {
 }
 
 /// The reason why the thread stops.
-struct End;
+pub struct End;
 
 struct Task {
     client: Client,
     address: Address,
     first_limit: Option<Duration>,
+    largest_bit_rate: Option<u64>,
     queue: SyncSender<Item>,
     /// The time of the last data, of all the connections.
     last_data: Option<Instant>,
@@ -257,10 +292,25 @@ struct Task {
 
 /// An open stream, with its first data.
 struct Stream<'a> {
-    response: Response<'a>,
-    first: Bytes,
-    splitter: Splitter,
+    source: Source<'a>,
     connection: Box<Connection>,
+}
+
+enum Source<'a> {
+    /// One answer without an end, as from Icecast.
+    One {
+        response: Box<Response<'a>>,
+        first: Bytes,
+        splitter: Splitter,
+    },
+    Hls(Box<Live<'a>>),
+}
+
+impl Stream<'_> {
+    /// True for an HLS stream with an end.
+    fn is_recording(&self) -> bool {
+        matches!(&self.source, Source::Hls(live) if live.media.end)
+    }
 }
 
 impl Task {
@@ -278,26 +328,43 @@ impl Task {
                 let Self {
                     client, address, ..
                 } = self;
-                find(client, address)
+                find(client, address, self.largest_bit_rate)
             };
             let delay = DELAYS[attempt.min(DELAYS.len() - 1)];
             attempt += 1;
+            // After a live stream, the station can keep its old playlist.
+            let result = result.and_then(|stream| {
+                let recording = stream.is_recording();
+                if connected && recording {
+                    Err(Fault::Ended)
+                } else {
+                    Ok((stream, recording))
+                }
+            });
             match result {
-                Ok(stream) => {
+                Ok((stream, recording)) => {
                     connected = true;
                     let connection_start = Instant::now();
                     let Stream {
-                        response,
-                        first,
-                        splitter,
+                        source,
                         mut connection,
                     } = stream;
                     connection.without_data = self.last_data.map(|last| last.elapsed());
                     let (queue, last_data) = (&self.queue, &mut self.last_data);
                     send(queue, Event::Connected(connection))?;
-                    let fault = copy(queue, last_data, response, first, splitter)?;
+                    let fault = match source {
+                        Source::One {
+                            response,
+                            first,
+                            splitter,
+                        } => copy(queue, last_data, *response, first, splitter)?,
+                        Source::Hls(live) => segments::copy(queue, last_data, *live)?,
+                    };
                     if fault == Fault::Network(Error::Stopped) {
                         return Err(End);
+                    }
+                    if recording || fault == Fault::Encrypted {
+                        return send(queue, Event::Stopped(fault));
                     }
                     let mut delay = delay;
                     if connection_start.elapsed() >= GOOD {
@@ -313,7 +380,7 @@ impl Task {
                         .first_limit
                         .is_some_and(|limit| start.elapsed() + delay > limit);
                     // A different attempt cannot change these results.
-                    let constant = matches!(fault, Fault::Hls);
+                    let constant = matches!(fault, Fault::Encrypted);
                     if !connected && (late || constant) {
                         return send(&self.queue, Event::Stopped(fault));
                     }
@@ -327,7 +394,7 @@ impl Task {
 
 /// Puts an event in the queue. If the queue is full, it waits. The server then
 /// keeps the data for some time, and ends the connection if this is too long.
-fn send(queue: &SyncSender<Item>, event: Event) -> Result<(), End> {
+pub fn send(queue: &SyncSender<Item>, event: Event) -> Result<(), End> {
     let at = Instant::now();
     match queue.try_send(Item { at, event }) {
         Ok(()) => Ok(()),
@@ -369,18 +436,25 @@ fn copy(
 }
 
 /// Finds the stream. Reads the playlists, and tries each of their addresses.
-fn find<'a>(client: &'a Client, address: &Address) -> Result<Stream<'a>, Fault> {
+fn find<'a>(
+    client: &'a Client,
+    address: &Address,
+    largest_bit_rate: Option<u64>,
+) -> Result<Stream<'a>, Fault> {
     /// An address that gets an attempt, and the playlists before it.
     struct Candidate {
         address: Address,
         before: Vec<Address>,
         depth: usize,
+        /// The variants of an HLS stream, if this is the address of one.
+        hls: Option<Playlists>,
     }
     // The last one is the next.
     let mut candidates = vec![Candidate {
         address: address.clone(),
         before: Vec::new(),
         depth: 0,
+        hls: None,
     }];
     let mut first_fault = None;
     for _ in 0..REQUESTS {
@@ -388,11 +462,13 @@ fn find<'a>(client: &'a Client, address: &Address) -> Result<Stream<'a>, Fault> 
             address,
             before,
             depth,
+            hls,
         }) = candidates.pop()
         else {
             break;
         };
-        match open(client, &address, before) {
+        let in_master = hls.is_some();
+        match open(client, &address, before, hls) {
             Ok(Opened::Stream(stream)) => return Ok(*stream),
             Ok(Opened::Playlist(addresses, before)) if depth < PLAYLIST_DEPTH => {
                 // The sequence of the playlist is from the best to the last.
@@ -401,10 +477,26 @@ fn find<'a>(client: &'a Client, address: &Address) -> Result<Stream<'a>, Fault> 
                         address,
                         before: before.clone(),
                         depth: depth + 1,
+                        hls: None,
                     });
                 }
             }
-            Ok(Opened::Playlist(..)) => {
+            Ok(Opened::Variants(variants, usable, before)) if !in_master => {
+                let wanted = largest_bit_rate;
+                for index in segments::select(&usable, wanted).into_iter().rev() {
+                    candidates.push(Candidate {
+                        address: variants[index].address.clone(),
+                        before: before.clone(),
+                        depth: depth + 1,
+                        hls: Some(Playlists {
+                            variants: variants.clone(),
+                            selected: Some(index),
+                            ..Playlists::default()
+                        }),
+                    });
+                }
+            }
+            Ok(Opened::Playlist(..) | Opened::Variants(..)) => {
                 first_fault.get_or_insert(Fault::Playlist);
             }
             Err(Fault::Network(Error::Stopped)) => return Err(Fault::Network(Error::Stopped)),
@@ -420,13 +512,18 @@ enum Opened<'a> {
     Stream(Box<Stream<'a>>),
     /// The correct addresses of a playlist, and all the addresses before them.
     Playlist(Vec<Address>, Vec<Address>),
+    /// The variants of an HLS master playlist, the same variants in the form of
+    /// the playlist, and all the addresses before them.
+    Variants(Vec<Variant>, Vec<hls::Entry>, Vec<Address>),
 }
 
 fn open<'a>(
     client: &'a Client,
     address: &Address,
     mut before: Vec<Address>,
+    hls: Option<Playlists>,
 ) -> Result<Opened<'a>, Fault> {
+    let asked = Instant::now();
     let mut response = client
         .get(address, &[("icy-metadata", "1")])
         .map_err(Fault::Network)?;
@@ -447,7 +544,38 @@ fn open<'a>(
     if is_playlist(&first, declared.as_deref(), address.path()) {
         let data = read_playlist(&mut response, &first)?;
         return match playlist::read(&data) {
-            Playlist::Hls => Err(Fault::Hls),
+            Playlist::Hls(None) => Err(Fault::Playlist),
+            Playlist::Hls(Some(Hls::Master(entries))) => {
+                let (variants, entries) = entries
+                    .into_iter()
+                    .filter_map(|entry| Some((variant(&address, &entry)?, entry)))
+                    .unzip();
+                before.push(address);
+                Ok(Opened::Variants(variants, entries, before))
+            }
+            Playlist::Hls(Some(Hls::Media(media))) => {
+                let connection = Connection {
+                    peer: response.peer(),
+                    times: response.times(),
+                    address: address.clone(),
+                    before,
+                    declared: None,
+                    hls: Some(playlists(hls, &media)),
+                    title_interval: None,
+                    station: station(&response),
+                    without_data: None,
+                };
+                let live = Live {
+                    client,
+                    address,
+                    media,
+                    asked,
+                };
+                Ok(Opened::Stream(Box::new(Stream {
+                    source: Source::Hls(Box::new(live)),
+                    connection: Box::new(connection),
+                })))
+            }
             Playlist::Addresses(addresses) => {
                 let addresses = addresses
                     .iter()
@@ -475,35 +603,78 @@ fn open<'a>(
         peer: response.peer(),
         times: response.times(),
         declared,
+        hls: None,
         title_interval: splitter.interval(),
-        station: Station {
-            name: response.header("icy-name"),
-            description: response.header("icy-description"),
-            genre: response.header("icy-genre"),
-            url: response.header("icy-url"),
-            bit_rate: response.header("icy-br"),
-            audio: response.header("ice-audio-info"),
-            server: response.header("server"),
-        },
+        station: station(&response),
         without_data: None,
     });
     Ok(Opened::Stream(Box::new(Stream {
-        response,
-        first,
-        splitter,
+        source: Source::One {
+            response: Box::new(response),
+            first,
+            splitter,
+        },
         connection,
     })))
 }
 
-fn read_playlist(response: &mut Response<'_>, first: &[u8]) -> Result<Vec<u8>, Fault> {
+fn station(response: &Response<'_>) -> Station {
+    Station {
+        name: response.header("icy-name"),
+        description: response.header("icy-description"),
+        genre: response.header("icy-genre"),
+        url: response.header("icy-url"),
+        bit_rate: response.header("icy-br"),
+        audio: response.header("ice-audio-info"),
+        server: response.header("server"),
+    }
+}
+
+/// The variant with its full address, or `None` if the address is not correct.
+fn variant(base: &Address, entry: &hls::Entry) -> Option<Variant> {
+    Some(Variant {
+        address: base.join(&entry.address).ok()?,
+        bit_rate: entry.bit_rate,
+        average_bit_rate: entry.average_bit_rate,
+        codecs: entry.codecs.clone(),
+        audio_name: entry.audio_name.clone(),
+        video: entry.video,
+    })
+}
+
+fn playlists(master: Option<Playlists>, media: &Media) -> Playlists {
+    Playlists {
+        target_duration: Duration::from_secs(media.target),
+        version: media.version,
+        recording: media.end,
+        ..master.unwrap_or_default()
+    }
+}
+
+pub fn read_playlist(response: &mut Response<'_>, first: &[u8]) -> Result<Vec<u8>, Fault> {
     let start = Instant::now();
     let mut data = first.to_vec();
     // A server can send a playlist very slowly, but not without an end.
-    while data.len() <= PLAYLIST && start.elapsed() < DELAYS[4] {
+    while start.elapsed() < DELAYS[4] {
+        let limit = if data.len() > PLAYLIST && is_hls(&data) {
+            HLS_PLAYLIST
+        } else {
+            PLAYLIST
+        };
+        if data.len() > limit {
+            break;
+        }
         match response.read().map_err(Fault::Network)? {
             Some(more) => data.extend_from_slice(&more),
             None => return Ok(data),
         }
     }
     Err(Fault::Playlist)
+}
+
+/// True if the start of a playlist has a tag of HLS.
+fn is_hls(data: &[u8]) -> bool {
+    let start = &data[..data.len().min(PLAYLIST)];
+    let mark = hls::MARK.as_bytes();
+    start.windows(mark.len()).any(|part| part == mark)
 }

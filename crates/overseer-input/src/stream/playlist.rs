@@ -2,16 +2,18 @@
 
 //! Playlists that contain the address of a station: M3U and PLS.
 
+use super::hls::{self, Hls};
+
 /// The largest number of addresses that overseer uses from one playlist.
 const LARGEST: usize = 20;
 
 /// The contents of a playlist.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Playlist {
     /// The addresses, in their sequence. They can be relative.
     Addresses(Vec<String>),
-    /// The list of an HLS stream, which has short files and not one stream.
-    Hls,
+    /// The playlist of an HLS stream, which has short files and not one stream.
+    Hls(Option<Hls>),
 }
 
 /// Examines if an answer is a playlist. `first` is the start of its data, and
@@ -60,8 +62,8 @@ pub fn read(data: &[u8]) -> Playlist {
     let pls = starts_with_name(text.as_bytes(), b"[playlist]");
     let mut addresses = Vec::new();
     for line in text.lines().map(str::trim) {
-        if line.starts_with("#EXT-X-") {
-            return Playlist::Hls;
+        if line.starts_with(hls::MARK) {
+            return Playlist::Hls(hls::read(&text));
         }
         let address = if pls {
             line.split_once('=')
@@ -99,7 +101,7 @@ mod tests {
     fn addresses(data: &[u8]) -> Vec<String> {
         match read(data) {
             Playlist::Addresses(addresses) => addresses,
-            Playlist::Hls => panic!("this is not HLS"),
+            Playlist::Hls(_) => panic!("this is not HLS"),
         }
     }
 
@@ -122,7 +124,9 @@ mod tests {
     #[test]
     fn recognizes_hls() {
         let text = b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=64000\nlow.m3u8\n";
-        assert_eq!(read(text), Playlist::Hls);
+        assert!(matches!(read(text), Playlist::Hls(Some(_))));
+        let text = b"#EXTM3U\n#EXT-X-VERSION:3\n";
+        assert_eq!(read(text), Playlist::Hls(None));
     }
 
     #[test]

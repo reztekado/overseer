@@ -66,6 +66,9 @@ pub enum Interruption {
     Damaged,
     /// The sample rate or the number of channels changed.
     NewFormat,
+    /// An HLS station declares that two different recordings or encoders meet
+    /// here. No data is missing.
+    Discontinuity,
 }
 
 /// One decoded frame.

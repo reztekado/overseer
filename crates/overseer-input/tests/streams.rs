@@ -283,7 +283,7 @@ fn refuses_what_is_not_a_stream() {
             match path {
                 "/page" => "Content-Type: text/html\r\n\r\n<html></html>",
                 "/other" => "Content-Type: audio/mpeg\r\n\r\n\n<!DOCTYPE html>",
-                "/hls" => "\r\n#EXTM3U\n#EXT-X-TARGETDURATION:6\na.ts\n",
+                "/hls" => "\r\n#EXTM3U\n#EXT-X-VERSION:3\na.ts\n",
                 "/empty.m3u" => "\r\n#EXTM3U\n",
                 "/loop.m3u" => "\r\n#EXTM3U\nloop.m3u\nloop.m3u\nloop.m3u\n",
                 "/titles" => "icy-metaint: many\r\n\r\ndata",
@@ -294,7 +294,7 @@ fn refuses_what_is_not_a_stream() {
     for (path, fault) in [
         ("/page", Fault::NotAudio("text/html".to_owned())),
         ("/other", Fault::NotAudio("audio/mpeg".to_owned())),
-        ("/hls", Fault::Hls),
+        ("/hls", Fault::Playlist),
         ("/empty.m3u", Fault::Playlist),
         ("/loop.m3u", Fault::Playlist),
         ("/titles", Fault::TitleInterval("many".to_owned())),
@@ -393,10 +393,10 @@ fn tells_which_audio_it_cannot_decode() {
             NotDecoded::NoAacLibrary,
         ),
         (
-            b"\0\0\0\x18ftypM4A ",
-            "audio/mp4",
-            Format::Mp4,
-            NotDecoded::Format(Format::Mp4),
+            b"\x1a\x45\xdf\xa3",
+            "audio/webm",
+            Format::WebM,
+            NotDecoded::Format(Format::WebM),
         ),
         (
             &noise,
