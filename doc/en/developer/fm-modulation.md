@@ -28,7 +28,7 @@ A value is `None` until the meter has sufficient signal. The peaks start one sec
 
 **MPX power.** 0 dBr is the power of a sine with the peak deviation 19 kHz. The value is the mean of the last 60 s, and it changes each 0.1 s.
 
-**Pilot.** The meter compares the signal with a tone of 19 kHz. It finds the frequency first and corrects it, so a frequency error does not decrease the level. The frequency is that of the receiver clock: an error of 1 ppm changes it by 0.019 Hz. Below 750 Hz deviation, the meter gives no frequency.
+**Pilot.** The meter compares the signal with a tone of 19 kHz. It finds the frequency first and corrects it, so a frequency error does not decrease the level. The frequency is that of the receiver clock: an error of 1 ppm changes it by 0.019 Hz. To correct this, refer to [Crystal error](fm-tuner.md#crystal-error). Below 750 Hz deviation, the meter gives no frequency.
 
 ## Use
 

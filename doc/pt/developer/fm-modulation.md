@@ -1,4 +1,4 @@
-<!-- en: f84e531a6b9363da -->
+<!-- en: ee02dc8b6b79faa0 -->
 # Modulação FM
 
 O `overseer_fm::modulation::Meter` mede o sinal MPX do [Sintonizador FM](fm-tuner.md). Ele dá a frequência da portadora, o pico do desvio, a potência MPX e o piloto estéreo. Os métodos são os da Recomendação ITU-R SM.1268-5, Anexo 2.
@@ -29,7 +29,7 @@ Um valor é `None` até que o medidor tenha sinal suficiente. Os picos começam 
 
 **Potência MPX.** 0 dBr é a potência de um seno com o pico de desvio de 19 kHz. O valor é a média dos últimos 60 s, e muda a cada 0,1 s.
 
-**Piloto.** O medidor compara o sinal com um tom de 19 kHz. Ele primeiro encontra a frequência e a corrige, e assim um erro de frequência não diminui o nível. A frequência depende do relógio do receptor: um erro de 1 ppm a muda em 0,019 Hz. Abaixo de 750 Hz de desvio, o medidor não dá a frequência.
+**Piloto.** O medidor compara o sinal com um tom de 19 kHz. Ele primeiro encontra a frequência e a corrige, e assim um erro de frequência não diminui o nível. A frequência depende do relógio do receptor: um erro de 1 ppm a muda em 0,019 Hz. Para corrigir isso, consulte [Erro do cristal](fm-tuner.md#erro-do-cristal). Abaixo de 750 Hz de desvio, o medidor não dá a frequência.
 
 ## Uso
 

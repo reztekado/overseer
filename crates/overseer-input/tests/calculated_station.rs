@@ -75,6 +75,9 @@ fn finds_the_real_carrier_of_a_receiver_with_a_crystal_error() {
     let turns = im.atan2(re) / TAU;
     let without = settings.centre_hz + turns * settings.sample_rate;
     assert!((without - CARRIER - 278.0).abs() < 5.0, "{without}");
+    // kalibrate-rtl calculates its result in this way, so its sign is ours.
+    let kalibrate = -(without - CARRIER) / CARRIER * 1e6;
+    assert!((kalibrate - crystal.ppm).abs() < 0.05, "{kalibrate}");
     let real = settings.corrected(crystal);
     let with = real.centre_hz + turns * real.sample_rate;
     assert!((with - CARRIER).abs() < 5.0, "{with}");

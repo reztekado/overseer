@@ -1,4 +1,4 @@
-<!-- en: 14ce4ae807430b25 -->
+<!-- en: c2fc927ae8fd438b -->
 # Sintonizador FM
 
 O sintonizador transforma as amostras de um receptor no sinal MPX de uma estação FM. O sinal MPX contém o áudio, o piloto, o sinal de diferença estéreo e o RDS. As medições de FM usam esse sinal. Consulte [Modulação FM](fm-modulation.md).
@@ -37,6 +37,41 @@ cargo run --release -p overseer-fm --example fm-tuner -- 104.5 recording.bin 105
 ```
 
 Ele mostra o nível, a portadora, o piloto, o desvio e a potência MPX. Uma gravação precisa ter mais de 2 s. Esses valores são apenas informativos.
+
+## Erro do cristal
+
+O cristal do receptor controla todas as frequências. O seu erro é dado em ppm (partes por milhão): 1 ppm são 100 Hz em 100 MHz. O erro é negativo se o cristal é lento demais. Nesse caso, uma estação parece estar em uma frequência alta demais.
+
+Se você mediu o erro, informe-o ao programa junto com a sua incerteza:
+
+```
+cargo run --release -p overseer-fm --example fm-tuner -- 104.5 --ppm -2.66 0.26
+```
+
+O programa corrige o centro e a taxa de amostragem, e mostra a portadora com a sua incerteza, por exemplo `-54 Hz ±32 Hz`. A incerteza é a soma da incerteza do cristal e de 4 Hz da medição. Sem `--ppm`, não há correção, e a incerteza é a tolerância do cristal:
+
+| Receptor | Tolerância | Em 100 MHz |
+|---|---|---|
+| Dongle RTL-SDR Blog, se o dongle informa esse nome | 3 ppm | 300 Hz |
+| Todos os outros dongles e todas as gravações | 100 ppm | 10 kHz |
+
+Alguns dongles RTL-SDR Blog V3 informam um nome diferente. Se você sabe que o dongle é um desses V3, mas não mediu o seu erro, use `--ppm 0 3`.
+
+No código, use `CrystalError::measured` ou `CrystalError::unknown`, e depois `Settings::corrected`.
+
+### Medir o erro
+
+O programa [kalibrate-rtl](https://github.com/steve-m/kalibrate-rtl) compara o cristal com estações base GSM. A sua última linha é, por exemplo, `average absolute error: -2.660 ppm`. Use esse número sem mudança, porque o sinal é o mesmo do overseer. O código-fonte do kalibrate-rtl e um teste em `crates/overseer-input/tests/calculated_station.rs` concordam nisso.
+
+1. Deixe o dongle funcionando até que a sua temperatura fique estável.
+2. Meça duas ou mais estações base.
+3. Use a média dos resultados como o erro.
+4. Para a incerteza, some estes valores:
+   - a maior distância entre a média e um resultado
+   - 0,05 ppm, a tolerância de uma estação base que o guia do kalibrate-rtl informa
+   - a mudança que você espera pela temperatura e pela idade do cristal desde a medição.
+
+A linha `average [min, max]` do kalibrate-rtl está em Hz. Ela mostra apenas o ruído de uma medição, e não é a incerteza completa.
 
 ## Exatidão
 
