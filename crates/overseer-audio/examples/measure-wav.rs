@@ -17,7 +17,9 @@
 
 use std::error::Error;
 
-use overseer_audio::{Channel, Meter, PunchMeter, Spectrum, SpeechMeter, SpeechNetworks, Window};
+use overseer_audio::{
+    Channel, Meter, PunchMeter, Spectrum, SpeechMeter, SpeechNetworks, SpeechZone, Window,
+};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let path = std::env::args_os()
@@ -121,9 +123,14 @@ fn measure_speech(
         meter.process(left, right);
         if let Some(speech) = meter.speech() {
             println!(
-                "  {:>5} s: clarity {:>3.0} %, loudness {:.1} LUFS, {:+.1} LU",
+                "  {:>5} s: clarity {:>3.0} % ({}), loudness {:.1} LUFS, {:+.1} LU",
                 number + 1,
                 speech.clarity,
+                match speech.zone {
+                    SpeechZone::Clear => "green",
+                    SpeechZone::Problematic => "yellow",
+                    SpeechZone::Unclear => "red",
+                },
                 speech.loudness,
                 speech.above_programme
             );

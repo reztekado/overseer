@@ -1,4 +1,4 @@
-<!-- en: c8e4c6e5350efef6 -->
+<!-- en: 8e74d105211da7c4 -->
 # Clareza da fala
 
 O `SpeechMeter`, no crate `overseer-audio`, mede a clareza da fala em relação a música, ruído e distorção, e também o loudness da fala. O valor é menor se a voz estiver muito mais baixa que o programa. É uma estimativa com escala própria. Não é uma norma, por isso não há resultado de aprovação ou reprovação.
@@ -41,6 +41,30 @@ A escala é uma linha reta: 20 % mais 7,3 % para cada unidade da diferença méd
 | Somente reverberação de 2 s | 50 % (34 % - 60 %) | 0,44 |
 
 Para uma voz que não está no cálculo da linha, o erro é de 0,08 (RMS) em STI.
+
+## As zonas
+
+A clareza tem três zonas, que a página web pode mostrar como uma cor. Elas dão um resultado rápido, mas não são uma aprovação ou reprovação.
+
+| Zona | Clareza | Cor |
+|---|---|---|
+| `Clear` | 55 % ou mais | Verde |
+| `Problematic` | 40 % a 55 % | Amarelo |
+| `Unclear` | Menos de 40 % | Vermelho |
+
+A IEC 60268-16 chama de bom um STI de 0,60 ou mais, e de fraco ou ruim um STI abaixo de 0,45. Os limites do medidor são 5 pontos mais baixos por dois motivos: o valor de algumas vozes claras é baixo demais, e uma comparação com o medidor de outro fabricante dá então a mesma cor para mais sinais.
+
+| Sinal (14 vozes) | STI | Verde | Amarelo | Vermelho |
+|---|---|---|---|---|
+| 12 dB acima do ruído rosa | 0,79 | 14 | 0 | 0 |
+| 6 dB acima | 0,61 | 9 | 5 | 0 |
+| Mesmo nível | 0,43 | 1 | 8 | 3 |
+| 3 dB abaixo | 0,34 | 0 | 2 | 10 |
+| Somente reverberação de 2 s | 0,44 | 2 | 10 | 1 |
+
+Onde a soma é menor que 14, o medidor encontrou pouca fala.
+
+A zona muda somente quando a clareza está 3 pontos depois de um limite. Por exemplo, o verde se torna amarelo abaixo de 52 %, e o amarelo se torna verde em 58 %. Em 20 minutos de fala com ruído perto de um limite, isso diminuiu o número de mudanças de 94 para 38. Depois de um tempo sem fala, a zona começa de novo sem essa distância.
 
 ## O nível da voz
 

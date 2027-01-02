@@ -41,6 +41,30 @@ The scale is a straight line: 20 % plus 7.3 % for each unit of the mean differen
 
 For a voice that is not in the calculation of the line, the error is 0.08 (RMS) in STI.
 
+## The zones
+
+The clarity has three zones, which the web page can show as a colour. They give a quick result, but they are not a Pass or Fail.
+
+| Zone | Clarity | Colour |
+|---|---|---|
+| `Clear` | 55 % or more | Green |
+| `Problematic` | 40 % to 55 % | Yellow |
+| `Unclear` | Less than 40 % | Red |
+
+IEC 60268-16 calls an STI of 0.60 or more good, and an STI below 0.45 poor or bad. The limits of the meter are 5 points lower for two reasons: the value of some clear voices is too low, and a comparison with the meter of a different manufacturer then gives the same colour for more of the signals.
+
+| Signal (14 voices) | STI | Green | Yellow | Red |
+|---|---|---|---|---|
+| 12 dB above pink noise | 0.79 | 14 | 0 | 0 |
+| 6 dB above | 0.61 | 9 | 5 | 0 |
+| Same level | 0.43 | 1 | 8 | 3 |
+| 3 dB below | 0.34 | 0 | 2 | 10 |
+| Only reverberation of 2 s | 0.44 | 2 | 10 | 1 |
+
+Where the sum is less than 14, the meter found too little speech.
+
+The zone changes only when the clarity is 3 points after a limit. For example, green becomes yellow below 52 %, and yellow becomes green at 58 %. In 20 minutes of speech with noise near a limit, this decreased the number of changes from 94 to 38. After a time without speech, the zone starts again without this distance.
+
 ## The level of the voice
 
 A listener sets the volume for the programme. If the voice is then much quieter, the listener must change the volume, and this is a problem of the broadcast. Thus the loudness of the programme is the anchor:
