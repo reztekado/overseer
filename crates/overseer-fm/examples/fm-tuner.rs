@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! A test of the FM tuner and the modulation meter, with a real RTL-SDR dongle or with a recording of
+//! A test of the FM tuner, the modulation meter and the RDS receiver, with a real RTL-SDR dongle or with a recording of
 //! the program `rtl_sdr`. It writes no files.
 //!
 //! ```text
@@ -23,6 +23,9 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use overseer_fm::modulation::{CARRIER_UNCERTAINTY_HZ, Meter, PILOT_UNCERTAINTY_HZ};
+use overseer_fm::rds::data::{Clock, Data, Decoder, content_type, programme_type};
+use overseer_fm::rds::frequencies::{Alternatives, Frequency};
+use overseer_fm::rds::{self, PilotPhase};
 use overseer_fm::tuner::Tuner;
 use overseer_input::receiver::{
     CrystalError, Gap, Receiver, RecordedReceiver, RtlSdrReceiver, Samples, Settings, Wanted, queue,
@@ -113,7 +116,9 @@ fn run(
     receiver.start(writer)?;
     let (mut mpx, mut level) = (Vec::new(), Level::default());
     let mut meter = Meter::new(tuner.sample_rate());
-    let (mut time, mut gaps) = ([Duration::ZERO; 2], 0);
+    let mut rds = rds::Receiver::new(tuner.sample_rate());
+    let (mut decoder, mut has_rds) = (Decoder::new(station_hz), false);
+    let (mut time, mut gaps) = ([Duration::ZERO; 3], 0);
     while level.samples as f64 / tuner.sample_rate() < seconds {
         let block = match reader.next(Duration::from_secs(3)) {
             Ok(block) => block.ok_or("the receiver gives no samples")?,
@@ -123,6 +128,7 @@ fn run(
             gaps += 1;
             tuner.restart(block.first_sample);
             meter.restart();
+            rds.restart();
         }
         if let Samples::U8(bytes) = block.samples() {
             let start = Instant::now();
@@ -132,6 +138,10 @@ fn run(
             let start = Instant::now();
             meter.process(&mpx);
             time[1] += start.elapsed();
+            let start = Instant::now();
+            rds.process(&mpx, |group| decoder.add(&group));
+            has_rds |= rds.has_rds();
+            time[2] += start.elapsed();
             level.add(tuner.station(), tuner.scale());
         }
     }
@@ -156,11 +166,13 @@ fn run(
         ),
     }
     print(&meter, station_hz, crystal);
-    compare(&meter, tuner.sample_rate(), station_hz, crystal, good);
+    print_rds(&rds, decoder.data(), crystal);
+    compare(&meter, &tuner, station_hz, crystal, good, has_rds);
     println!(
-        "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms. Gaps: {gaps}",
+        "Calculation for 1 s of radio: tuner {:.1} ms, measurements {:.1} ms, RDS {:.1} ms. Gaps: {gaps}",
         time[0].as_secs_f64() * 1000.0 / length,
-        time[1].as_secs_f64() * 1000.0 / length
+        time[1].as_secs_f64() * 1000.0 / length,
+        time[2].as_secs_f64() * 1000.0 / length
     );
     Ok(())
 }
@@ -231,8 +243,164 @@ fn print(meter: &Meter, station_hz: f64, crystal: CrystalError) {
     }
 }
 
+/// The measurements and the data of RDS.
+fn print_rds(rds: &rds::Receiver, data: &Data, crystal: CrystalError) {
+    println!();
+    let Some(result) = rds.measurement() else {
+        println!("RDS: none");
+        return;
+    };
+    println!(
+        "RDS: {:.2} kHz ±{:.2} kHz, {:.2} Hz ±{:.2} Hz, signal to noise {:.0} dB",
+        result.deviation_hz / 1e3,
+        result.deviation_uncertainty_hz / 1e3,
+        result.frequency_hz,
+        crystal.uncertainty_hz(result.frequency_hz) + rds::FREQUENCY_UNCERTAINTY_HZ,
+        result.signal_to_noise_db
+    );
+    match result.phase {
+        PilotPhase::Locked {
+            degrees,
+            uncertainty,
+        } => println!("  Phase to the pilot: {degrees:.1} degrees ±{uncertainty:.1} degrees"),
+        PilotPhase::NotLocked => println!("  Phase to the pilot: not constant"),
+        PilotPhase::NoPilot => println!("  Phase to the pilot: there is no pilot"),
+    }
+    let counts = rds.blocks().counts();
+    println!(
+        "  Blocks: {}, with errors {} ({:.2} %), corrected {}, position lost {} times",
+        counts.blocks,
+        counts.errors,
+        100.0 * counts.errors as f64 / counts.blocks.max(1) as f64,
+        counts.corrected,
+        counts.losses
+    );
+    print_data(data);
+}
+
+fn print_data(data: &Data) {
+    let line = |name: &str, value: Option<String>| {
+        if let Some(value) = value {
+            println!("  {name}: {value}");
+        }
+    };
+    let yes = |value: bool| if value { "yes" } else { "no" }.to_owned();
+    let quoted = |text: &Option<String>| text.as_ref().map(|text| format!("{text:?}"));
+    let hex = |value| format!("{value:04X}");
+    line("Identification (PI)", data.identification.map(hex));
+    line(
+        "Country code (ECC)",
+        data.country_code.map(|code| format!("{code:02X}")),
+    );
+    line("Station name (PS)", quoted(&data.name));
+    if data.name_changes > 0 {
+        line("Name changes", Some(data.name_changes.to_string()));
+    }
+    line("Long station name", quoted(&data.long_name));
+    let programme = data.programme_type;
+    line(
+        "Programme type (PTY)",
+        programme.map(|code| format!("{code}, {}", programme_type(code))),
+    );
+    line("Programme type name", quoted(&data.programme_type_name));
+    line("Traffic programme (TP)", data.traffic_programme.map(yes));
+    line(
+        "Traffic announcement (TA)",
+        data.traffic_announcement.map(yes),
+    );
+    line("RadioText", quoted(&data.radio_text));
+    line("Enhanced RadioText", quoted(&data.enhanced_radio_text));
+    for (tags, text) in [
+        (&data.radio_text_plus, &data.radio_text),
+        (&data.enhanced_radio_text_plus, &data.enhanced_radio_text),
+    ] {
+        if let (Some(tags), Some(text)) = (tags, text) {
+            for (content, part) in tags.parts(text) {
+                line(content_type(content), Some(format!("{part:?}")));
+            }
+        }
+    }
+    line("Clock (local time)", data.clock.map(|clock| local(&clock)));
+    line(
+        "Alternative frequencies (AF)",
+        frequencies(&data.alternatives),
+    );
+    line(
+        "Alternative frequencies with 9 bits",
+        frequencies(&data.long_alternatives),
+    );
+    for (&identification, network) in &data.other_networks {
+        let name = network.name.as_deref().unwrap_or("?");
+        line(
+            "Other station",
+            Some(format!("{identification:04X} {name:?}")),
+        );
+    }
+    for (&identification, application) in &data.applications {
+        let value = format!("{identification:04X} in {}", group(application.group));
+        line("Application (ODA)", Some(value));
+    }
+    let groups = data
+        .groups
+        .iter()
+        .enumerate()
+        .filter(|(_, count)| **count > 0);
+    let groups = groups.map(|(n, count)| format!("{} {count}", group(n as u8)));
+    line("Groups", Some(groups.collect::<Vec<_>>().join(", ")));
+}
+
+fn group(code: u8) -> String {
+    format!("{}{}", code >> 1, if code & 1 == 0 { "A" } else { "B" })
+}
+
+fn local(clock: &Clock) -> String {
+    let (date, hour, minute) = clock.local();
+    let date = date.map_or("no date".to_owned(), |(year, month, day)| {
+        format!("{year}-{month:02}-{day:02}")
+    });
+    format!(
+        "{date} {hour:02}:{minute:02}, {:+.1} h from UTC",
+        f64::from(clock.offset_minutes) / 60.0
+    )
+}
+
+fn frequencies(alternatives: &Alternatives) -> Option<String> {
+    let text = |frequency: Frequency| match frequency {
+        Frequency::Fm(frequency) => format!("{:.1} MHz", f64::from(frequency) / 10.0),
+        // The MF frequencies are those of the Americas.
+        Frequency::LfMf(_) => frequency
+            .khz(true)
+            .map_or("?".to_owned(), |khz| format!("{khz} kHz")),
+    };
+    if let Some(list) = &alternatives.list {
+        if list.is_empty() {
+            return Some("the station has none".to_owned());
+        }
+        return Some(
+            list.iter()
+                .copied()
+                .map(text)
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
+    }
+    let lists = alternatives.transmitters.iter().map(|(&tuned, list)| {
+        let list = list.iter().map(|x| text(x.frequency));
+        format!("{} -> {}", text(tuned), list.collect::<Vec<_>>().join(", "))
+    });
+    let lists = lists.collect::<Vec<_>>().join("; ");
+    (!lists.is_empty()).then_some(lists)
+}
+
 /// Compares the values with the limits.
-fn compare(meter: &Meter, rate: f64, station_hz: f64, crystal: CrystalError, good: bool) {
+fn compare(
+    meter: &Meter,
+    tuner: &Tuner,
+    station_hz: f64,
+    crystal: CrystalError,
+    good: bool,
+    has_rds: bool,
+) {
     let (Some(carrier), Some(pilot)) = (meter.carrier_hz(), meter.pilot()) else {
         return;
     };
@@ -250,7 +418,7 @@ fn compare(meter: &Meter, rate: f64, station_hz: f64, crystal: CrystalError, goo
     show("Carrier", itu::carrier(interval), anatel::carrier(interval));
 
     let statistics = meter.statistics();
-    let seconds = statistics.samples() as f64 / rate;
+    let seconds = statistics.samples() as f64 / tuner.sample_rate();
     let itu = if good {
         let part = statistics.part_above(itu::DEVIATION_KHZ);
         itu::deviation(part, seconds)
@@ -258,9 +426,13 @@ fn compare(meter: &Meter, rate: f64, station_hz: f64, crystal: CrystalError, goo
         Verdict::NotSure
     };
     let peak = level(meter.largest_frequent_peak_hz(), Interval::deviation);
-    // The program cannot find RDS and other secondary channels. But without a
-    // pilot there is no stereo, and the higher limit does not apply.
-    let secondary = pilot.frequency_hz.is_none().then_some(false);
+    // Without a pilot there is no stereo, and the higher limit does not apply. The
+    // program cannot find secondary channels other than RDS.
+    let secondary = match (pilot.frequency_hz, has_rds) {
+        (None, _) => Some(false),
+        (Some(_), true) => Some(true),
+        (Some(_), false) => None,
+    };
     show("Deviation", itu, anatel::deviation(peak, secondary));
 
     let power = level(meter.largest_power_dbr(), Interval::mpx_power);

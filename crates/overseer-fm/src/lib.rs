@@ -3,11 +3,12 @@
 //! FM measurements: MPX, pilot, stereo and RDS.
 //!
 //! [`tuner`] gives the MPX signal of one station. [`modulation`] measures its
-//! carrier, deviation, power and pilot. The stereo and RDS decoders do not exist
-//! yet.
+//! carrier, deviation, power and pilot. [`rds`] receives the RDS data. The stereo
+//! decoder does not exist yet.
 
 pub mod demodulator;
 pub mod modulation;
 mod peak;
 pub mod pilot;
+pub mod rds;
 pub mod tuner;

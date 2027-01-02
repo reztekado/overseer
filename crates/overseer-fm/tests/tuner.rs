@@ -34,6 +34,7 @@ fn station(carrier_hz: f64, level_db: f64, tones: &[(f64, f64)]) -> Station {
                 deviation_hz,
             })
             .collect(),
+        rds: None,
     }
 }
 
