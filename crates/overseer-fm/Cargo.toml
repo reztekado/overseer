@@ -14,6 +14,7 @@ overseer-dsp = { path = "../overseer-dsp" }
 
 [dev-dependencies]
 overseer-input = { path = "../overseer-input" }
+overseer-rules = { path = "../overseer-rules" }
 overseer-sim = { path = "../overseer-sim" }
 
 [lints]

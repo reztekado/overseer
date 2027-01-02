@@ -1,6 +1,6 @@
 [package]
 name = "overseer-rules"
-description = "Reads the limits, and compares the measurements with them"
+description = "The limits, and the comparison of the measurements with them"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -2,7 +2,7 @@
 
 `overseer_fm::modulation::Meter` measures the MPX signal of the [FM tuner](fm-tuner.md). It gives the carrier frequency, the peak deviation, the MPX power and the stereo pilot. The methods are those of Recommendation ITU-R SM.1268-5, Annex 2.
 
-The meter gives the values only. `crates/overseer-rules` will compare them with the limits.
+The meter gives the values only. `crates/overseer-rules` compares them with the limits. Refer to [FM limits](fm-limits.md).
 
 ## Values
 
@@ -14,6 +14,8 @@ The meter gives the values only. `crates/overseer-rules` will compare them with 
 | `power_dbr` | MPX power | 60 s |
 | `short_power_dbr` | MPX power, only as information | 1 s |
 | `largest_power_dbr` | Largest value of `power_dbr` | Since the start or the last `reset` |
+| `frequent_peak_hz` | Deviation that more than 15 peaks reached, in Hz | 60 s |
+| `largest_frequent_peak_hz` | Largest value of `frequent_peak_hz` | Since the start or the last `reset` |
 | `statistics` | Distribution of the deviation in steps of 1 kHz, and the largest peaks | Since the start or the last `reset` |
 
 A value is `None` until the meter has sufficient signal. The peaks start one second after the carrier, because the meter must know the carrier first.
@@ -23,6 +25,8 @@ A value is `None` until the meter has sufficient signal. The peaks start one sec
 **Carrier.** The meter calculates a mean with a Hann window of one second. Thus the bass has almost no effect: a tone of 20 Hz with the deviation 75 kHz changes the result by less than 2.4 Hz.
 
 **Peak deviation.** The highest value is almost always between two samples. The meter calculates the curve between the samples near each high value. It measures the full band of the tuner, without a detector delay, and it does not ignore short peaks. The recommendation uses the maximum.
+
+**Frequent peaks.** Anatel ignores peaks that occur 15 times or less in one minute, but it does not tell how to count them. The meter uses the largest deviation in each 10 ms of the last 60 s, and gives the 16th largest of these values. This is a choice of overseer. A long peak can count more than one time.
 
 **Distribution.** `part_above(77)` gives the part of the samples with a deviation of 77 kHz or more. The recommendation uses the value 0.000001 (1e-6) and a time of 15 minutes or more. The distribution uses the samples and not the curve between them.
 
@@ -34,7 +38,7 @@ A value is `None` until the meter has sufficient signal. The peaks start one sec
 
 1. Make a `Meter` with `Tuner::sample_rate()`.
 2. Call `process` with the output of the tuner. The size of the blocks does not change the results.
-3. After a gap, call `restart`. This keeps the distribution and the largest power.
+3. After a gap, call `restart`. This keeps the distribution and the largest values.
 4. For a new station, make a new `Meter`. To start a new measurement of the same station, call `reset`.
 
 The example `fm-tuner` shows all the values. Refer to [FM tuner](fm-tuner.md).

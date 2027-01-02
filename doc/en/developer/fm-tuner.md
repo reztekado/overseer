@@ -35,7 +35,7 @@ cargo run --release -p overseer-fm --example fm-tuner -- 104.5
 cargo run --release -p overseer-fm --example fm-tuner -- 104.5 recording.bin 105.1
 ```
 
-It shows the level, the carrier, the pilot, the deviation and the MPX power. A recording must have a length of more than 2 s. These values are only for information.
+It shows the level, the carrier, the pilot, the deviation and the MPX power. A recording must have a length of more than 2 s. It also compares the values with the limits of the ITU and of Anatel. Refer to [FM limits](fm-limits.md).
 
 ## Crystal error
 
