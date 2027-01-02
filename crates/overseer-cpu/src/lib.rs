@@ -56,6 +56,21 @@ impl Instructions {
         Self::available().last().unwrap_or(Self(Set::Base))
     }
 
+    /// The name for a report or a log.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self.0 {
+            Set::Base if cfg!(target_arch = "x86_64") => "SSE2",
+            Set::Base => "base",
+            #[cfg(target_arch = "x86_64")]
+            Set::Avx => "AVX",
+            #[cfg(target_arch = "x86_64")]
+            Set::Avx2 => "AVX2",
+            #[cfg(target_arch = "x86_64")]
+            Set::Avx512 => "AVX-512",
+        }
+    }
+
     /// All the instructions of this processor that overseer can use, from slow
     /// to fast. The tests compare their results.
     pub fn available() -> impl Iterator<Item = Self> {

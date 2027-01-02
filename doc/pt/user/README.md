@@ -1,9 +1,9 @@
-<!-- en: caa2e428a64c3464 -->
+<!-- en: 31c01d4ddcf3ced5 -->
 # Guia do usuário
 
 O overseer vai medir e analisar transmissões de rádio FM e streams de áudio na internet. Ele vai comparar os sinais com normas e regras, e vai fornecer métricas técnicas e subjetivas de qualidade.
 
-O overseer ainda não tem funções, e não há uma versão para instalar. Este guia vai crescer junto com o programa.
+Ainda não há uma versão para instalar. O programa tem só a sua base, e mede só sinais de teste. [Usar o programa](program.md) descreve os comandos, os arquivos e as configurações. Este guia vai crescer junto com o programa.
 
 ## Sistemas previstos
 
