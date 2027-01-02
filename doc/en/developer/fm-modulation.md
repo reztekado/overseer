@@ -64,5 +64,5 @@ All the processors give the same result.
 ## Known limits
 
 - **Noise increases the peak deviation.** In the test, this is 0.4 to 0.5 kHz. A weak station has a larger error.
-- **Multipath reception and a strong station at a distance of 200 kHz also change the values.** The meter does not find them.
+- **Multipath reception and a strong station at a distance of 200 kHz also change the values.** The meter does not find them. A different part [finds multipath reception](multipath.md).
 - There was no comparison with a calibrated FM instrument, and no speed test on a Raspberry Pi.

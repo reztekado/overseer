@@ -6,6 +6,7 @@
 //! frequency values. Thus the frequency and the deviation do not drift, and the
 //! only errors are those that you ask for and the steps of the 8-bit converter.
 
+use std::collections::VecDeque;
 use std::f64::consts::{PI, TAU};
 use std::io::{self, Read};
 
@@ -18,6 +19,18 @@ pub struct Tone {
     pub frequency_hz: f64,
     /// The peak deviation that this tone causes, in Hz.
     pub deviation_hz: f64,
+}
+
+/// A reflected wave. It is a copy of the complete signal of the station.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Echo {
+    /// The delay in samples of the receiver. At 2.4 MS/s, 12 samples are 5 µs.
+    pub delay: usize,
+    /// The amplitude, compared with that of the direct wave.
+    pub amplitude: f64,
+    /// The phase, compared with the direct wave, at the frequency of the carrier.
+    /// The unit is one turn.
+    pub turns: f64,
 }
 
 /// One FM station.
@@ -33,6 +46,8 @@ pub struct Station {
     /// The RDS signal, and the other streams of RDS2. They are also a part of the
     /// multiplex signal.
     pub rds: Vec<Rds>,
+    /// The reflected waves. They start when the first sample arrives.
+    pub echoes: Vec<Echo>,
 }
 
 /// A receiver, its errors, and the stations that it receives.
@@ -82,6 +97,19 @@ impl Radio {
                         .iter()
                         .map(|rds| RdsPhase::new(rds, rate))
                         .collect(),
+                    echoes: station
+                        .echoes
+                        .iter()
+                        .map(|echo| {
+                            // The delay also turns the carrier. This corrects it.
+                            let turns = (station.carrier_hz - centre) / rate * echo.delay as f64;
+                            Echo {
+                                turns: (echo.turns + turns).fract(),
+                                ..*echo
+                            }
+                        })
+                        .collect(),
+                    phases: VecDeque::new(),
                 })
                 .collect(),
             noise_steps: self.noise_steps,
@@ -112,6 +140,9 @@ struct StationState {
     /// The modulation index and the phase of each tone.
     tones: Vec<(f64, Turn)>,
     rds: Vec<RdsPhase>,
+    echoes: Vec<Echo>,
+    /// The phases that the echoes need. The first one is the newest.
+    phases: VecDeque<f64>,
 }
 
 /// The sum of the RDS signal. It has the phase of the carrier that this signal
@@ -160,6 +191,17 @@ impl RadioSamples {
             let (sin, cos) = phase.sin_cos();
             i += station.amplitude * cos;
             q += station.amplitude * sin;
+            if let Some(longest) = station.echoes.iter().map(|echo| echo.delay).max() {
+                station.phases.truncate(longest);
+                station.phases.push_front(phase);
+            }
+            for echo in &station.echoes {
+                if let Some(phase) = station.phases.get(echo.delay) {
+                    let (sin, cos) = (phase + TAU * echo.turns).sin_cos();
+                    i += station.amplitude * echo.amplitude * cos;
+                    q += station.amplitude * echo.amplitude * sin;
+                }
+            }
         }
         if self.noise_steps > 0.0 {
             let [a, b] = self.random.normal_pair();
@@ -263,7 +305,7 @@ impl Random {
 
 #[cfg(test)]
 mod tests {
-    use super::{Radio, Station, Tone};
+    use super::{Echo, Radio, Station, Tone};
     use std::f64::consts::TAU;
     use std::io::Read;
 
@@ -287,6 +329,7 @@ mod tests {
             level_db,
             tones,
             rds: vec![],
+            echoes: vec![],
         }
     }
 
@@ -380,6 +423,37 @@ mod tests {
             let variance = mean(samples.iter().map(|s| (s[part] - average).powi(2)));
             // The steps of the converter add 1/12.
             assert!((variance - 9.0 - 1.0 / 12.0).abs() < 0.15, "{variance}");
+        }
+    }
+
+    #[test]
+    fn an_echo_changes_the_level_of_each_frequency() {
+        let echo = Echo {
+            delay: 12,
+            amplitude: 0.1,
+            turns: 0.15,
+        };
+        for distance_hz in [0.0, 43_211.0, -70e3] {
+            let mut station = station(-3.0, vec![]);
+            // The phase is that of the carrier, and not that of this frequency.
+            station.carrier_hz += distance_hz;
+            station.echoes = vec![Echo {
+                turns: echo.turns - distance_hz / RATE * echo.delay as f64,
+                ..echo
+            }];
+            let mut radio = radio(vec![station]);
+            radio.noise_steps = 0.5;
+            let samples = &centred(&read(&radio, 240_000))[12..];
+            let power =
+                mean(samples.iter().map(|[i, q]| i * i + q * q)) - 2.0 * (0.25 + 1.0 / 12.0);
+            let level = (power / 127.5_f64.powi(2)).sqrt() / 10_f64.powf(-3.0 / 20.0);
+            // The direct wave has the amplitude 1.
+            let angle = TAU * (0.15 - distance_hz * 5e-6);
+            let expected = (1.0 + 0.1 * angle.cos()).hypot(0.1 * angle.sin());
+            assert!(
+                (level - expected).abs() < 2e-4,
+                "{distance_hz}: {level} {expected}"
+            );
         }
     }
 

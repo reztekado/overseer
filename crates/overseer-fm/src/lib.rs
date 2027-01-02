@@ -4,11 +4,12 @@
 //!
 //! [`tuner`] gives the MPX signal of one station. [`modulation`] measures its
 //! carrier, deviation, power and pilot. [`rds`] receives the RDS data.
-//! [`secondary`] finds other signals above it. The stereo decoder does not exist
-//! yet.
+//! [`secondary`] finds other signals above it. [`multipath`] examines the
+//! reception. The stereo decoder does not exist yet.
 
 pub mod demodulator;
 pub mod modulation;
+pub mod multipath;
 mod peak;
 pub mod pilot;
 pub mod rds;

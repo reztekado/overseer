@@ -216,6 +216,7 @@ fn the_radio_path_does_not_change_the_result() {
                     })
                     .collect(),
                 rds: vec![rds(2000.0, 90.0, 0.0)],
+                echoes: vec![],
             }],
             seed: 9,
         };

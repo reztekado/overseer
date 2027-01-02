@@ -93,5 +93,5 @@ With random errors, the small differences from a perfect receiver are not import
 - The receiver does not decode the upper subcarriers of RDS2. A different part [finds and measures them](secondary-channels.md).
 - The messages of the Traffic Message Channel (TMC) are in a different standard. The decoder only shows that the station has this application.
 - The decoder does not compare the clock with the correct time, and does not give the country name.
-- Reflections (multipath) change the level and the phase. The receiver does not find them.
+- Reflections (multipath) change the level and the phase. The receiver does not find them. A different part [finds them](multipath.md).
 - There was no comparison with a calibrated instrument, and no speed test on a Raspberry Pi.

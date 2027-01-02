@@ -1,4 +1,4 @@
-<!-- en: 2ea288ae63cd35ca -->
+<!-- en: 54f57c2b21a5864c -->
 # Limites de FM
 
 O `crates/overseer-rules` compara as [medições de FM](fm-modulation.md) com os limites da UIT e da Anatel. Os dois resultados são separados, porque uma estação pode cumprir um e não cumprir o outro.
@@ -59,11 +59,13 @@ O exemplo `fm-tuner` mostra os dois resultados para cada valor. Ele usa estas in
 | Potência MPX | 0,2 dB de -2 a +2 dBr, 0,4 dB para outros valores (SM.1268-5, Tabela 4) |
 | Desvio do piloto | 0,1 kHz. É uma estimativa, sem um instrumento calibrado |
 
-O ruído, as reflexões e outras estações mudam o desvio, a potência MPX, o desvio do piloto e os canais secundários. O programa ainda não consegue examiná-los. Por isso, esses resultados são "not sure" (sem certeza) até que você confirme que a recepção cumpre a SM.1268-5, Anexo 2, § 2:
+O ruído, as reflexões e outras estações mudam o desvio, a potência MPX, o desvio do piloto e os canais secundários. O programa examina as [reflexões](multipath.md), mas ainda não consegue examinar as outras condições. Por isso, esses resultados são "not sure" (sem certeza) até que você confirme que a recepção cumpre a SM.1268-5, Anexo 2, § 2:
 
 ```
 cargo run --release -p overseer-fm --example fm-tuner -- 104.5 20.7 900 --ppm -2.66 0.26 --good-reception
 ```
+
+Se as reflexões são fortes demais, esses resultados continuam "not sure", também com `--good-reception`. Se o programa não tem certeza sobre as reflexões, a opção também confirma que elas são fracas.
 
 Para a UIT, use 900 s ou mais. O desvio da Anatel precisa de 61 s ou mais.
 

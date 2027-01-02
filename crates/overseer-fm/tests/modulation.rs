@@ -31,6 +31,7 @@ fn measure(carrier_hz: f64, tones: &[(f64, f64)], crystal_ppm: f64, correct: boo
                 })
                 .collect(),
             rds: vec![],
+            echoes: vec![],
         }],
         seed: 5,
     };

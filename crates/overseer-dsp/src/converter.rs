@@ -103,6 +103,7 @@ mod tests {
                 level_db,
                 tones: vec![],
                 rds: vec![],
+                echoes: vec![],
             }],
             seed: 3,
         };

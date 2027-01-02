@@ -58,11 +58,13 @@ The example `fm-tuner` shows the two results for each value. It uses these uncer
 | MPX power | 0.2 dB from -2 to +2 dBr, 0.4 dB for other values (SM.1268-5, Table 4) |
 | Pilot deviation | 0.1 kHz. This is an estimate, without a calibrated instrument |
 
-Noise, reflections and other stations change the deviation, the MPX power, the pilot deviation and the secondary channels. The program cannot examine them yet. Thus these results are "not sure" until you confirm that the reception agrees with SM.1268-5, Annex 2, § 2:
+Noise, reflections and other stations change the deviation, the MPX power, the pilot deviation and the secondary channels. The program examines the [reflections](multipath.md), but it cannot examine the other conditions yet. Thus these results are "not sure" until you confirm that the reception agrees with SM.1268-5, Annex 2, § 2:
 
 ```
 cargo run --release -p overseer-fm --example fm-tuner -- 104.5 20.7 900 --ppm -2.66 0.26 --good-reception
 ```
+
+If the reflections are too strong, these results stay "not sure", also with `--good-reception`. If the program is not sure about the reflections, the option also confirms that they are weak.
 
 For the ITU, use 900 s or more. The Anatel deviation needs 61 s or more.
 

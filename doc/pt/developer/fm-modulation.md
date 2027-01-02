@@ -1,4 +1,4 @@
-<!-- en: 80bf328f5cab12b6 -->
+<!-- en: 8a0c268ea9eaf448 -->
 # Modulação FM
 
 O `overseer_fm::modulation::Meter` mede o sinal MPX do [Sintonizador FM](fm-tuner.md). Ele dá a frequência da portadora, o pico do desvio, a potência MPX e o piloto estéreo. Os métodos são os da Recomendação ITU-R SM.1268-5, Anexo 2.
@@ -65,5 +65,5 @@ Todos os processadores dão o mesmo resultado.
 ## Limites conhecidos
 
 - **O ruído aumenta o pico do desvio.** No teste, são 0,4 a 0,5 kHz. Uma estação fraca tem um erro maior.
-- **A recepção por vários caminhos (multipath) e uma estação forte a 200 kHz de distância também mudam os valores.** O medidor não as detecta.
+- **A recepção por vários caminhos (multipath) e uma estação forte a 200 kHz de distância também mudam os valores.** O medidor não as detecta. Outra parte [detecta a recepção por vários caminhos](multipath.md).
 - Não houve comparação com um instrumento FM calibrado, nem teste de velocidade em um Raspberry Pi.
