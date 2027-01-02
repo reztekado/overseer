@@ -161,6 +161,7 @@ dependencies = [
  "overseer-cpu",
  "overseer-dsp",
  "overseer-input",
+ "overseer-rules",
  "overseer-sim",
 ]
 

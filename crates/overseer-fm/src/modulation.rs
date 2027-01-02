@@ -26,6 +26,9 @@ const POWER_STEP: usize = 10;
 /// The number of values in 60 s.
 const MINUTE: usize = 60 * SECOND / POWER_STEP;
 
+/// In one minute, more peaks than this are frequent. This is the rule of Anatel.
+const RARE_PEAKS: usize = 15;
+
 /// A sine with this peak deviation has the MPX power 0 dBr.
 const REFERENCE_HZ: f64 = 19e3;
 
@@ -69,6 +72,10 @@ pub struct Meter {
     squares: Vec<f64>,
     powers: VecDeque<f64>,
     largest_power: Option<f64>,
+    /// The largest deviation in each section of the last 60 s.
+    minute: VecDeque<f64>,
+    frequent_peak: Option<f64>,
+    largest_frequent_peak: Option<f64>,
     statistics: Statistics,
 }
 
@@ -168,27 +175,36 @@ impl Meter {
             squares: Vec::with_capacity(POWER_STEP),
             powers: VecDeque::with_capacity(MINUTE + 1),
             largest_power: None,
+            minute: VecDeque::with_capacity(60 * SECOND),
+            frequent_peak: None,
+            largest_frequent_peak: None,
             statistics: Statistics::new(),
         }
     }
 
     /// Discards the stored signal, but not the statistics and the largest
-    /// power. Call this before the first block after a gap.
+    /// values. Call this before the first block after a gap.
     pub fn restart(&mut self) {
         self.samples.clear();
         self.sections.clear();
         self.peaks.clear();
-        self.squares.clear();
-        self.powers.clear();
+        self.clear_minute();
     }
 
-    /// Starts the statistics and the largest power again.
+    /// Starts the statistics and the largest values again.
     pub fn reset(&mut self) {
         self.statistics = Statistics::new();
         self.largest_power = None;
-        // The next power must not contain the time before the reset.
+        self.largest_frequent_peak = None;
+        // The next values must not contain the time before the reset.
+        self.clear_minute();
+    }
+
+    fn clear_minute(&mut self) {
         self.squares.clear();
         self.powers.clear();
+        self.minute.clear();
+        self.frequent_peak = None;
     }
 
     /// Adds the output of the tuner, in Hz.
@@ -229,6 +245,7 @@ impl Meter {
             negative_hz: peak(-1.0, (carrier - values.lowest).max(0.0)),
         };
         push(&mut self.peaks, SECOND, peaks);
+        push(&mut self.minute, 60 * SECOND, peaks.largest_hz());
 
         let statistics = &mut self.statistics;
         statistics.peaks = statistics.peaks.join(peaks);
@@ -247,6 +264,13 @@ impl Meter {
             push(&mut self.powers, MINUTE, power);
             if let Some(power) = self.power_dbr() {
                 self.largest_power = Some(self.largest_power.map_or(power, |x| x.max(power)));
+            }
+            if self.minute.len() == 60 * SECOND {
+                let mut peaks: Vec<f64> = self.minute.iter().copied().collect();
+                let (_, peak, _) = peaks.select_nth_unstable_by(RARE_PEAKS, |a, b| b.total_cmp(a));
+                let largest = self.largest_frequent_peak.map_or(*peak, |x| x.max(*peak));
+                self.frequent_peak = Some(*peak);
+                self.largest_frequent_peak = Some(largest);
             }
         }
     }
@@ -307,6 +331,23 @@ impl Meter {
     #[must_use]
     pub fn largest_power_dbr(&self) -> Option<f64> {
         self.largest_power
+    }
+
+    /// The deviation in Hz that more than 15 peaks reached in the last 60 s. The
+    /// value changes each 0.1 s.
+    ///
+    /// The meter counts not more than one peak in 10 ms. Thus the 15 largest
+    /// peaks have no effect.
+    #[must_use]
+    pub fn frequent_peak_hz(&self) -> Option<f64> {
+        self.frequent_peak
+    }
+
+    /// The largest value of [`frequent_peak_hz`](Self::frequent_peak_hz) since
+    /// the start or the last reset.
+    #[must_use]
+    pub fn largest_frequent_peak_hz(&self) -> Option<f64> {
+        self.largest_frequent_peak
     }
 
     /// The distribution of the deviation.
@@ -457,6 +498,40 @@ mod tests {
         meter.reset();
         assert_eq!(meter.power_dbr(), None);
         assert_eq!(meter.largest_power_dbr(), None);
+    }
+
+    #[test]
+    fn rare_peaks_are_not_frequent() {
+        let quiet = signal(1.0, 0.0, &[(1000.0, 40e3, 0.0)]);
+        // One period of 1 kHz has higher peaks. It starts and stops at a zero.
+        let mut loud = quiet.clone();
+        for x in &mut loud[2520..3000] {
+            *x *= 2.0;
+        }
+        // The first second only gives the carrier.
+        for (count, expected) in [(15, 40e3), (16, 80e3)] {
+            let mut meter = Meter::new(RATE);
+            for second in 0..61 {
+                assert_eq!(meter.frequent_peak_hz(), None, "{second}");
+                let is_loud = (10..10 + count).contains(&second);
+                meter.process(if is_loud { &loud } else { &quiet });
+            }
+            meter.process(&quiet);
+            let peak = meter.frequent_peak_hz().unwrap();
+            assert!((peak - expected).abs() < 1.0, "{count}: {peak}");
+            // The peaks are now older than 60 s.
+            for _ in 0..30 {
+                meter.process(&quiet);
+            }
+            assert!((meter.frequent_peak_hz().unwrap() - 40e3).abs() < 1.0);
+            let largest = meter.largest_frequent_peak_hz().unwrap();
+            assert!((largest - expected).abs() < 1.0, "{count}: {largest}");
+            meter.restart();
+            assert_eq!(meter.frequent_peak_hz(), None);
+            assert_eq!(meter.largest_frequent_peak_hz(), Some(largest));
+            meter.reset();
+            assert_eq!(meter.largest_frequent_peak_hz(), None);
+        }
     }
 
     #[test]
