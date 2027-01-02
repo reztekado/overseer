@@ -4,11 +4,13 @@
 //!
 //! The method is that of S. Fenton and H. Lee, "A Perceptual Model of 'Punch'
 //! Based on Weighted Transient Loudness" (Journal of the AES, 2019), in the
-//! version for real time: "Real-Time System for the Measurement of Perceived
-//! Punch" (AES 145, 2018). The papers do not contain all the values. The other
-//! values come from measurements of the Perceptual Punch Tool 1.1 of the authors.
+//! version for real time of A. Parker, S. Fenton and H. Lee, "Development of a
+//! Real-Time Punch Meter Plugin" (Workshop on Intelligent Music Production,
+//! 2018). The papers do not contain all the values. The other values come from
+//! measurements of the Perceptual Punch Tool 1.1 of the authors.
 //!
-//! This is the meter of the earlier program Desvio75.
+//! This is the meter of the earlier program Desvio75, with one correction: the
+//! loudness is that of the mono signal, as in the listening tests.
 
 use std::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
 
@@ -48,7 +50,7 @@ const P95: usize = 134;
 const LOWEST: f64 = -100.0;
 const HIGHEST: f64 = 0.0;
 
-/// The punch of the last 7 s, for a loudness of -23 LUFS.
+/// The punch of the last 7 s, for a mono signal with a loudness of -23 LUFS.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Punch {
     /// The highest 5 % of the scores are above this value in dB. A higher value
@@ -64,6 +66,7 @@ pub struct Punch {
 
 /// Measures how strong the beats of the music feel.
 ///
+/// The meter uses only the mono signal, which is the mean of the two channels.
 /// The results do not change with the size of the blocks.
 ///
 /// The meter reserves memory during the measurement. Do not use it in a sound
@@ -75,7 +78,8 @@ pub struct PunchMeter {
     samples: [Vec<f64>; 2],
     /// The blocks that are complete.
     blocks: u64,
-    loudness: [ChannelLoudness; 2],
+    /// The loudness of the mono signal, with the weight of one channel.
+    loudness: ChannelLoudness,
     long_term: LongTerm,
     resampler: Resampler,
     scores: Scores,
@@ -92,12 +96,11 @@ impl PunchMeter {
         let bandwidth = BANDWIDTH.min(0.47 * f64::from(sample_rate));
         let resampler = Resampler::new(sample_rate, RATE, bandwidth)
             .ok_or(Error::PunchSampleRate(sample_rate))?;
-        let loudness = ChannelLoudness::new(sample_rate);
         Ok(Self {
             sample_rate,
             samples: [Vec::new(), Vec::new()],
             blocks: 0,
-            loudness: [loudness.clone(), loudness],
+            loudness: ChannelLoudness::new(sample_rate),
             long_term: LongTerm::new(),
             resampler,
             scores: Scores::new(),
@@ -140,7 +143,7 @@ impl PunchMeter {
     pub fn restart(&mut self) {
         self.samples.iter_mut().for_each(Vec::clear);
         self.blocks = 0;
-        self.loudness.iter_mut().for_each(ChannelLoudness::restart);
+        self.loudness.restart();
         self.long_term.restart();
         self.resampler.restart();
         self.scores.restart();
@@ -164,14 +167,13 @@ impl PunchMeter {
     }
 
     fn complete_block(&mut self) {
-        let channels = self.loudness.iter_mut().zip(&self.samples);
-        let power = channels.map(|(channel, samples)| channel.power(samples));
-        self.long_term.add(power.sum());
+        let [left, right] = &self.samples;
+        let mono = left.iter().zip(right).map(|(l, r)| 0.5 * (l + r));
+        let mono: Vec<f64> = mono.collect();
+        self.long_term.add(self.loudness.power(&mono));
         self.blocks += 1;
 
-        let [left, right] = &self.samples;
-        let mono = left.iter().zip(right).map(|(l, r)| (0.5 * (l + r)) as f32);
-        let mono: Vec<f32> = mono.collect();
+        let mono: Vec<f32> = mono.into_iter().map(|x| x as f32).collect();
         let mut audio = Vec::new();
         self.resampler.process(&mono, &mut audio);
         let audio: Vec<f64> = audio.into_iter().map(f64::from).collect();
@@ -478,9 +480,11 @@ fn square_root(re: f64, im: f64) -> (f64, f64) {
 mod tests {
     use std::f64::consts::TAU;
 
+    use crate::{Channel, Meter};
+
     use super::{
-        Biquad, FINE, HOP, OLD_FINE, RATE, REFERENCE_LOUDNESS, Scores, filter, high_pass,
-        high_shelf, octave, onset_step,
+        Biquad, FINE, HOP, OLD_FINE, PunchMeter, RATE, REFERENCE_LOUDNESS, Scores, filter,
+        high_pass, high_shelf, octave, onset_step,
     };
 
     /// The Perceptual Punch Tool 1.1 measured this signal, and showed these
@@ -505,6 +509,24 @@ mod tests {
         assert!((punch.p95m.unwrap() - 16.3207).abs() < 0.02, "{punch:?}");
         let empty = scores.values.oldest().filter(Option::is_none).count();
         assert_eq!(empty, 106);
+    }
+
+    /// The reference is the integrated loudness of a file with one channel.
+    #[test]
+    fn loudness_is_that_of_one_channel() {
+        let beat = |n: u32| {
+            let time = f64::from(n % 24_000) / 48_000.0;
+            0.5 * (-time / 0.08).exp() * (TAU * 125.0 * time).sin()
+        };
+        let signal: Vec<f64> = (0..12 * 48_000).map(beat).collect();
+        let mut reference = Meter::new(48_000, &[Channel::Front]).unwrap();
+        reference.process(&[&signal], |_| {});
+        let loudness = reference.summary().integrated.unwrap();
+        let mut meter = PunchMeter::new(48_000).unwrap();
+        meter.process(&signal, &signal);
+        let expected = meter.scores.punch(loudness).unwrap();
+        let punch = meter.punch().unwrap();
+        assert!((punch.p95 - expected.p95).abs() < 0.05, "{punch:?}");
     }
 
     #[test]

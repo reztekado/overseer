@@ -2,14 +2,14 @@
 
 `PunchMeter` in the crate `overseer-audio` measures how strong a listener feels the beats of the music. This is an experimental estimate. It is not a standard, so it gives no Pass or Fail.
 
-The meter is a port of the punch meter of Desvio75, with the same method and the same scale. The program does not show it yet, because the web page does not exist.
+The meter is a port of the punch meter of Desvio75, with one correction for the loudness. Refer to [Accuracy](#accuracy). The program does not show it yet, because the web page does not exist.
 
 ## Method
 
 These documents describe the method:
 
 - S. Fenton and H. Lee, [A Perceptual Model of "Punch" Based on Weighted Transient Loudness](https://doi.org/10.17743/jaes.2019.0017), Journal of the AES, 2019
-- [Real-Time System for the Measurement of Perceived Punch](https://pure.hud.ac.uk/en/publications/real-time-system-for-the-measurement-of-perceived-punch/), AES 145, 2018
+- A. Parker, S. Fenton and H. Lee, Development of a Real-Time Punch Meter Plugin, 4th Workshop on Intelligent Music Production, 2018
 
 The papers do not contain all the values. The other values come from measurements of the [Perceptual Punch Tool 1.1](https://zenodo.org/records/4560084), the program of the authors. overseer contains no code and no files from that program.
 
@@ -20,7 +20,7 @@ The meter does these steps:
 3. Five filters divide the result into octave bands from 63 Hz to 1 kHz.
 4. In each band, the meter finds the start of a sound: the energy of 0.1 s must be more than the mean of the last three energies plus the median of the last five.
 5. The meter adds the powers of the bands where a sound starts. Low bands and fast starts have a larger weight. This gives 20 scores in each second. A score without the start of a sound is -100 dB.
-6. It changes the scores to a loudness of -23 LUFS, as in the listening tests of the authors. For this, it uses the loudness of the last 10 s, with the two gates of BS.1770-6.
+6. It changes the scores to a loudness of -23 LUFS, as in the listening tests of the authors. For this, it uses the loudness of the last 10 s, with the two gates of BS.1770-6. This is the loudness of the mono signal with the weight of one channel, because the music in these tests was mono.
 
 ## Results
 
@@ -35,8 +35,8 @@ Music without beats has no punch, so a `p95` of -100 dB is the correct result fo
 ## Use
 
 1. Make a `PunchMeter` with the sample rate. All the usual rates from 8 kHz to 384 kHz are possible.
-2. Call `process` with the left and the right samples. The size of the blocks does not change the results.
-3. Call `punch` to get the results. They start after 10 s. Without a loudness above -70 LUFS, the result is `None`.
+2. Call `process` with the left and the right samples. Only the mean of the two channels has an effect. The size of the blocks does not change the results.
+3. Call `punch` to get the results. They start after 10 s. If the mono signal has no loudness above -70 LUFS, the result is `None`.
 4. If the source loses samples, call `restart` before the next block.
 
 `process` reserves memory. Do not call it in a sound card callback.
@@ -45,9 +45,11 @@ The example `measure-wav` also shows the punch of a WAV file. Refer to [Audio me
 
 ## Known limits
 
-- **Very slow beats can look like no beats.** With one test beat each 2 s, `p95` changed between -18 dB and -100 dB. With 40 beats or more in each minute, this did not occur.
-- **The lowest band is too strong.** The program of the authors uses filter values with only four decimals. This increases the level in the lowest band by up to 13 dB. The meter does the same, because the scores must agree.
-- **The last 10 ms of each frame have no effect on the weight for a fast start.** Desvio75 does this too. It is not known if the program of the authors does the same.
+- **Very slow beats can look like no beats.** With one test beat each 2 s, `p95` changed between -15 dB and -100 dB. With 40 beats or more in each minute, this did not occur. This is a result of the definition: a small number of beats must not give a high value.
+- **Notes that are long and very near each other can look like no beats.** With five test notes in each second, with a slow decay (0.15 s), `p95` was -100 dB.
+- **The lowest band is not correct.** The papers use usual octave filters. The program of the authors has filter values with only four decimals, and the meter uses the same values. They increase the level by up to 13 dB near 73 Hz, and decrease it by approximately 10 dB at 44 Hz. With exact filters, `p95` was 0.6 dB to 8 dB lower for calculated drums and bass.
+- **The speed of a start has almost no effect.** For test sounds of 0.1 s, the meter found mostly the same speed for a start of 0 ms and of 60 ms. The effect on a score is 2 dB or less.
+- **The last 10 ms of each frame have no effect on the weight for a fast start.** Desvio75 does this too. The papers do not give this value. The effect was 0.5 dB or less for calculated drums and bass.
 - **After a change of the loudness,** the scores are not correct for up to 10 s.
 - The comparison with the program of the authors used only one test signal. Our meter had no comparison with listeners.
 
@@ -57,7 +59,9 @@ Use the values to compare stations, or different settings of a processor.
 
 For the test signal, the three values agree with those of the Perceptual Punch Tool to 0.02. A test contains these values.
 
-A comparison with Desvio75 used 55 s of calculated drums, bass, tones and noise:
+Desvio75 uses the loudness of the stereo signal. This is not the method of the papers, and overseer corrects it. Thus `p95` is 3 dB higher than in Desvio75 for the same signal in the two channels, and 6 dB to 7 dB higher for two calculated wide stereo signals.
+
+Before this correction, a comparison with Desvio75 used 55 s of calculated drums, bass, tones and noise:
 
 | Sample rate | Largest difference of `p95` |
 |---|---|
