@@ -17,8 +17,16 @@ jobs:
       - run: |
           sudo apt-get update -q && sudo apt-get install -qy g++-mingw-w64-x86-64-posix
           rustup toolchain install && rustup target add x86_64-pc-windows-gnu
+          D=$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin; mkdir -p /tmp/lld; ln -sf $D/rust-lld /tmp/lld/ld.lld
+          cat > /tmp/lld/wrap <<'E'
+          #!/bin/bash
+          p=$1; shift
+          case "$p" in *collect2) a=(); while [ $# -gt 0 ]; do case "$1" in -plugin) shift;; -plugin-opt=*) ;; *) a+=("$1");; esac; shift; done; exec /tmp/lld/ld.lld --no-insert-timestamp "${a[@]}";; *) exec "$p" "$@";; esac
+          E
+          chmod +x /tmp/lld/wrap
+          export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C link-arg=-wrapper -C link-arg=/tmp/lld/wrap --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$PWD=/overseer"
           cargo build --release --locked -p overseer-sound --example sound-card-test --target x86_64-pc-windows-gnu
-          mv target/x86_64-pc-windows-gnu/release/examples/sound-card-test.exe gnu.exe
+          mv target/x86_64-pc-windows-gnu/release/examples/sound-card-test.exe gnu.exe; sha256sum gnu.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: {name: gnu, path: gnu.exe, retention-days: 1}
   windows:
@@ -39,17 +47,4 @@ jobs:
       - name: Program of the cross compiler
         run: |
           ./gnu.exe; echo "result $?"
-          cdb="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
-          ls "$cdb" && "$cdb" -g -G -c 'r;u @rip L1;dq @rcx L4;lm m gnu;!teb;kn;q' gnu.exe | tail -60 || true
-      - name: Program of the Microsoft compiler
-        env:
-          RUSTFLAGS: -C target-feature=+crt-static
-        run: |
-          rustup toolchain install
-          cargo build --release --locked -p overseer-sound --example sound-card-test --target x86_64-pc-windows-msvc
-          mv target/x86_64-pc-windows-msvc/release/examples/sound-card-test.exe sound-card-test-3.exe
-          ./sound-card-test-3.exe; echo "result $?"
-          ./sound-card-test-3.exe tone; echo "result $?"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.runner == 'windows-2022'
-        with: {name: msvc, path: sound-card-test-3.exe, retention-days: 1}
+          sha256sum gnu.exe; ./gnu.exe tone; echo "result $?"; for i in 1 2 3; do ./gnu.exe >/dev/null; echo "result $?"; done
