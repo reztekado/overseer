@@ -29,6 +29,8 @@ Commands:
   test-alsa       Test the ALSA connection with a virtual device (Linux)
   test-aac        Compile the separate AAC library, and test it. This downloads
                   its source code. Read aac/README.md first
+  test-aac <file> Test an AAC library that is already compiled
+  workflows       Make sure that GitHub cannot keep a compiled AAC library
   docs            Compare the English and the Portuguese documents
   docs --strict   As docs, but a page that is not current is an error
   docs --accept   Record that all the Portuguese pages are current
@@ -54,6 +56,7 @@ fn run(args: &[&str]) -> Result {
         ["check"] => {
             format(&root)?;
             docs::check(&root, false)?;
+            aac::check_workflows(&root)?;
             crates::check(&root)?;
             lint(&root)?;
             test(&root)
@@ -65,6 +68,8 @@ fn run(args: &[&str]) -> Result {
         ["test-jack"] => jack::test(&root),
         ["test-alsa"] => alsa::test(&root),
         ["test-aac"] => aac::test(&root),
+        ["test-aac", library] => aac::test_library(&root, Path::new(library)),
+        ["workflows"] => aac::check_workflows(&root),
         ["docs"] => docs::check(&root, false),
         ["docs", "--strict"] => docs::check(&root, true),
         ["docs", "--accept"] => docs::accept(&root),

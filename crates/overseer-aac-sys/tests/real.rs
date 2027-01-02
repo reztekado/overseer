@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Tests with the real AAC library. `cargo xtask test-aac` compiles the library
-//! and starts these tests. Without it, they are not a part of the tests.
+//! and starts these tests. `cargo xtask test` does not start them.
 
 use std::path::PathBuf;
 
@@ -9,6 +9,12 @@ use overseer_aac_sys::{DecodeError, Decoder, Format, Library, Output};
 
 const SIGNAL: &[u8] = include_bytes!("../src/test-signal.aac");
 const HEADER: usize = 7;
+
+/// The tone of the self-test, 0.8 s long. We calculated the tone ourselves, and
+/// made the streams with the encoders of the same Fraunhofer source.
+const HE_AAC: &[u8] = include_bytes!("streams/he-aac.aac");
+const HE_AAC_V2: &[u8] = include_bytes!("streams/he-aac-v2.aac");
+const XHE_AAC: &[u8] = include_bytes!("streams/xhe-aac.loas");
 
 fn library() -> Library {
     let path = std::env::var_os("OVERSEER_AAC_LIBRARY").expect("use cargo xtask test-aac");
@@ -84,6 +90,54 @@ fn the_self_test_passes() {
     let library = library();
     assert!(library.description().contains("Fraunhofer"));
     library.self_test().unwrap();
+}
+
+#[test]
+#[ignore = "needs the real AAC library"]
+fn each_type_of_aac_has_the_correct_level() {
+    let library = library();
+    for (codec, format, mut data, core_rate, core_channels, loudness) in [
+        ("HE-AAC", Format::Adts, HE_AAC, 24_000, 2, None),
+        ("HE-AAC v2", Format::Adts, HE_AAC_V2, 24_000, 1, None),
+        ("xHE-AAC", Format::Loas, XHE_AAC, 24_000, 2, Some(-22.25)),
+    ] {
+        let mut decoder = library.decoder(format).unwrap();
+        let mut samples: Vec<[f32; 2]> = Vec::new();
+        let mut last = None;
+        loop {
+            let (output, used) = decoder.decode(data).unwrap();
+            data = &data[used..];
+            match output {
+                Output::NeedData => break,
+                Output::NoSync => panic!("{codec}: no sync"),
+                Output::Frame(frame) => {
+                    assert!(!frame.replaced, "{codec}");
+                    assert_eq!(frame.sample_rate(), 48_000, "{codec}");
+                    assert_eq!(frame.channels(), 2, "{codec}");
+                    samples.extend(frame.samples.as_chunks().0);
+                    last = Some((
+                        frame.codec(),
+                        frame.core_sample_rate(),
+                        frame.core_channels(),
+                        frame.declared_loudness(),
+                    ));
+                }
+            }
+        }
+        assert_eq!(last, Some((codec, core_rate, core_channels, loudness)));
+        // 0.4 s in the middle, without the start and the end of the tone. The
+        // declared loudness must not change the level.
+        let middle = &samples[9_600..28_800];
+        for (channel, peak) in [(0, 0.1_f64), (1, 0.05)] {
+            let sum: f64 = middle
+                .iter()
+                .map(|pair| f64::from(pair[channel]).powi(2))
+                .sum();
+            let level = 10.0 * (2.0 * sum / middle.len() as f64).log10();
+            let error = level - 20.0 * peak.log10();
+            assert!(error.abs() < 0.3, "{codec}: level error {error:.2} dB");
+        }
+    }
 }
 
 #[test]

@@ -1,4 +1,4 @@
-<!-- en: 82a6699fa60e4635 -->
+<!-- en: 98cc1fb407503d60 -->
 # Guia do desenvolvedor
 
 ## Prepare o seu computador
@@ -47,6 +47,7 @@ Você também pode fazer uma verificação de cada vez:
 | `cargo xtask test-alsa` | Testa a conexão com o ALSA da mesma maneira |
 | `cargo xtask test-aac` | Compila e testa a biblioteca AAC separada. Consulte [Biblioteca AAC](aac.md). Não faz parte do `cargo xtask check` |
 | `cargo xtask docs` | Compara os documentos em inglês e em português |
+| `cargo xtask workflows` | Confirma que o GitHub não pode guardar uma biblioteca AAC compilada |
 | `cargo xtask crates` | Verifica os crates, as licenças deles e os problemas de segurança conhecidos |
 
 ## Pastas
